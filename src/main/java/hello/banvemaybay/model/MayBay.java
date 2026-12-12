@@ -1,8 +1,5 @@
 package hello.banvemaybay.model;
 
-/**
- * Đối tượng Máy bay (tương ứng bảng may_bay).
- */
 public class MayBay {
 
     private String maMb;

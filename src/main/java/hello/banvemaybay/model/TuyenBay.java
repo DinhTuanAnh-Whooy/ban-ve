@@ -1,8 +1,5 @@
 package hello.banvemaybay.model;
 
-/**
- * Đối tượng Tuyến bay (tương ứng bảng tuyen_bay).
- */
 public class TuyenBay {
 
     private String maTuyen;

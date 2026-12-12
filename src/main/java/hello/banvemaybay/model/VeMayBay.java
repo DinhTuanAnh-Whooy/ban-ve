@@ -2,9 +2,6 @@ package hello.banvemaybay.model;
 
 import java.time.LocalDate;
 
-/**
- * Đối tượng Vé máy bay / Giao dịch đặt vé (tương ứng bảng ve_may_bay).
- */
 public class VeMayBay {
 
     private String maVe;
@@ -20,15 +17,14 @@ public class VeMayBay {
     private long tongTien;
     private String trangThai;
 
-    // Trường hiển thị bổ sung khi JOIN với chuyen_bay và tuyen_bay
     private String thongTinChuyen;
 
     public VeMayBay() {
     }
 
     public VeMayBay(String maVe, String maChuyen, String hoTen, String sdt, String email,
-                    String danhSachGhe, int soLuongGhe, String hinhThucTt, String ghiChu,
-                    LocalDate ngayDat, long tongTien, String trangThai) {
+            String danhSachGhe, int soLuongGhe, String hinhThucTt, String ghiChu,
+            LocalDate ngayDat, long tongTien, String trangThai) {
         this.maVe = maVe;
         this.maChuyen = maChuyen;
         this.hoTen = hoTen;

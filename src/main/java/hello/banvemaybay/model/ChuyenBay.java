@@ -2,10 +2,6 @@ package hello.banvemaybay.model;
 
 import java.time.LocalDate;
 
-/**
- * Đối tượng Chuyến bay (tương ứng bảng chuyen_bay).
- * Có thêm các trường hiển thị phụ khi JOIN với tuyen_bay và may_bay.
- */
 public class ChuyenBay {
 
     private String maChuyen;
@@ -17,7 +13,6 @@ public class ChuyenBay {
     private int giaVe;
     private String trangThai;
 
-    // Các trường hiển thị bổ sung khi JOIN (không bắt buộc khi INSERT/UPDATE)
     private String diemDi;
     private String diemDen;
     private String soHieuMayBay;
@@ -28,7 +23,7 @@ public class ChuyenBay {
     }
 
     public ChuyenBay(String maChuyen, String maTuyen, String maMb, LocalDate ngayDi,
-                     String gioDi, String gioDen, int giaVe, String trangThai) {
+            String gioDi, String gioDen, int giaVe, String trangThai) {
         this.maChuyen = maChuyen;
         this.maTuyen = maTuyen;
         this.maMb = maMb;
