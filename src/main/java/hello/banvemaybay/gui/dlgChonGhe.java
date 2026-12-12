@@ -2,6 +2,7 @@ package hello.banvemaybay.gui;
 
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.GridLayout;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -23,6 +24,7 @@ public class dlgChonGhe extends javax.swing.JDialog {
 
         pnlHeader = new javax.swing.JPanel();
         lblChuyen = new javax.swing.JLabel();
+        scrSoDoGhe = new javax.swing.JScrollPane();
         pnlSoDoGhe = new javax.swing.JPanel();
         pnlSouth = new javax.swing.JPanel();
         pnlChuThich = new javax.swing.JPanel();
@@ -50,10 +52,16 @@ public class dlgChonGhe extends javax.swing.JDialog {
 
         getContentPane().add(pnlHeader, java.awt.BorderLayout.NORTH);
 
+        scrSoDoGhe.setBackground(new java.awt.Color(253, 251, 247));
+        scrSoDoGhe.setBorder(null);
+        scrSoDoGhe.setPreferredSize(new java.awt.Dimension(480, 380));
+
         pnlSoDoGhe.setBackground(new java.awt.Color(253, 251, 247));
         pnlSoDoGhe.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 24, 16, 24));
         pnlSoDoGhe.setLayout(new java.awt.GridLayout(8, 5, 8, 8));
-        getContentPane().add(pnlSoDoGhe, java.awt.BorderLayout.CENTER);
+        scrSoDoGhe.setViewportView(pnlSoDoGhe);
+
+        getContentPane().add(scrSoDoGhe, java.awt.BorderLayout.CENTER);
 
         pnlSouth.setBackground(new java.awt.Color(253, 251, 247));
         pnlSouth.setBorder(javax.swing.BorderFactory.createEmptyBorder(12, 24, 16, 24));
@@ -131,14 +139,31 @@ public class dlgChonGhe extends javax.swing.JDialog {
         ));
         UI.styleAccentButton(btnTiepTuc);
         UI.styleSecondaryButton(btnHuy);
+        scrSoDoGhe.getViewport().setBackground(UI.BG_CARD);
+        scrSoDoGhe.getVerticalScrollBar().setUnitIncrement(16);
+
+        renderSoDoGhe(32);
+        pack();
+        setLocationRelativeTo(getOwner());
+    }
+
+    /**
+     * Vẽ sơ đồ ghế động theo tổng số ghế của máy bay (4 ghế/hàng + 1 lối đi ở giữa).
+     */
+    public void renderSoDoGhe(int soGhe) {
+        pnlSoDoGhe.removeAll();
+        int soHang = Math.max(1, (int) Math.ceil(soGhe / 4.0));
+        pnlSoDoGhe.setLayout(new GridLayout(soHang, 5, 8, 8));
 
         String[] cols = {"A", "B", null, "C", "D"};
-        for (int r = 1; r <= 8; r++) {
+        int dem = 0;
+        for (int r = 1; r <= soHang; r++) {
             for (String c : cols) {
-                if (c == null) {
+                if (c == null || dem >= soGhe) {
                     pnlSoDoGhe.add(new JLabel());
                     continue;
                 }
+                dem++;
                 final String id = c + r;
                 final JButton b = new JButton(id);
                 b.setFont(new Font("Segoe UI", Font.PLAIN, 12));
@@ -152,8 +177,8 @@ public class dlgChonGhe extends javax.swing.JDialog {
                 pnlSoDoGhe.add(b);
             }
         }
-        pack();
-        setLocationRelativeTo(getOwner());
+        pnlSoDoGhe.revalidate();
+        pnlSoDoGhe.repaint();
     }
 
     private void btnTiepTucActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnTiepTucActionPerformed
@@ -182,5 +207,6 @@ public class dlgChonGhe extends javax.swing.JDialog {
     private javax.swing.JPanel pnlHeader;
     private javax.swing.JPanel pnlSoDoGhe;
     private javax.swing.JPanel pnlSouth;
+    private javax.swing.JScrollPane scrSoDoGhe;
     // End of variables declaration//GEN-END:variables
 }

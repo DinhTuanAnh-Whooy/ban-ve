@@ -1,23 +1,14 @@
--- ============================================================
--- Cơ sở dữ liệu: Hệ thống Bán Vé Máy Bay
--- MySQL 8.0+ | Charset: utf8mb4
--- ============================================================
-
 CREATE DATABASE IF NOT EXISTS ban_ve_may_bay
     CHARACTER SET utf8mb4
     COLLATE utf8mb4_unicode_ci;
 
 USE ban_ve_may_bay;
 
--- Xóa bảng cũ theo thứ tự khóa ngoại (để chạy lại script không bị lỗi)
 DROP TABLE IF EXISTS ve_may_bay;
 DROP TABLE IF EXISTS chuyen_bay;
 DROP TABLE IF EXISTS may_bay;
 DROP TABLE IF EXISTS tuyen_bay;
 
--- ============================================================
--- 1. Bảng TUYẾN BAY (Dữ liệu phụ - Thành viên 1)
--- ============================================================
 CREATE TABLE tuyen_bay (
     ma_tuyen    VARCHAR(10)  NOT NULL,
     diem_di     VARCHAR(100) NOT NULL,
@@ -26,9 +17,6 @@ CREATE TABLE tuyen_bay (
     PRIMARY KEY (ma_tuyen)
 ) ENGINE=InnoDB;
 
--- ============================================================
--- 2. Bảng MÁY BAY (Dữ liệu phụ - Thành viên 1)
--- ============================================================
 CREATE TABLE may_bay (
     ma_mb    VARCHAR(10) NOT NULL,
     so_hieu  VARCHAR(20) NOT NULL UNIQUE,
@@ -37,9 +25,6 @@ CREATE TABLE may_bay (
     PRIMARY KEY (ma_mb)
 ) ENGINE=InnoDB;
 
--- ============================================================
--- 3. Bảng CHUYẾN BAY (Dữ liệu chính - Thành viên 1 & 2)
--- ============================================================
 CREATE TABLE chuyen_bay (
     ma_chuyen  VARCHAR(15) NOT NULL,
     ma_tuyen   VARCHAR(10) NOT NULL,
@@ -56,9 +41,6 @@ CREATE TABLE chuyen_bay (
         ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB;
 
--- ============================================================
--- 4. Bảng VÉ MÁY BAY (Giao dịch - Thành viên 2 & 3)
--- ============================================================
 CREATE TABLE ve_may_bay (
     ma_ve         VARCHAR(25)  NOT NULL,
     ma_chuyen     VARCHAR(15)  NOT NULL,
@@ -76,10 +58,6 @@ CREATE TABLE ve_may_bay (
     CONSTRAINT fk_ve_chuyen FOREIGN KEY (ma_chuyen) REFERENCES chuyen_bay(ma_chuyen)
         ON UPDATE CASCADE ON DELETE RESTRICT
 ) ENGINE=InnoDB;
-
--- ============================================================
--- DỮ LIỆU MẪU (Để cả 3 thành viên test ngay khi code)
--- ============================================================
 
 INSERT INTO tuyen_bay (ma_tuyen, diem_di, diem_den, khoang_cach) VALUES
 ('T01', 'Hà Nội', 'TP. Hồ Chí Minh', 1700),
