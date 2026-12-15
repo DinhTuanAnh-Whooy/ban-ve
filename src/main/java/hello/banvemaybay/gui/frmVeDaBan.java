@@ -1,5 +1,16 @@
 package hello.banvemaybay.gui;
 
+import hello.banvemaybay.db.DBConnection;
+import java.io.BufferedWriter;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.text.DecimalFormat;
+import javax.swing.JOptionPane;
+
 public class frmVeDaBan extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(frmVeDaBan.class.getName());
@@ -18,8 +29,43 @@ public class frmVeDaBan extends javax.swing.JFrame {
             }
         };
         tbVeDaBan.setModel(model);
+        loadDataVe("", "");
     }
 
+    private void loadDataVe(String maVe, String hoTen) {
+        model.setRowCount(0);
+        String sql = "SELECT ma_ve, ma_chuyen, ho_ten, sdt, ghe, ngay_dat, tong_tien, trang_thai "
+                   + "FROM ve "
+                   + "WHERE ma_ve LIKE ? AND ho_ten LIKE ? "
+                   + "ORDER BY ngay_dat DESC";
+
+        try (Connection conn = DBConnection.getConnection()) {
+            if (conn == null) {
+                JOptionPane.showMessageDialog(this, "Không thể kết nối CSDL! Hãy kiểm tra XAMPP.", "Lỗi kết nối", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            try (PreparedStatement ps = conn.prepareStatement(sql)) {
+                ps.setString(1, "%" + maVe + "%");
+                ps.setString(2, "%" + hoTen + "%");
+                ResultSet rs = ps.executeQuery();
+
+                while (rs.next()) {
+                    model.addRow(new Object[]{
+                        rs.getString("ma_ve"),
+                        rs.getString("ma_chuyen"),
+                        rs.getString("ho_ten"),
+                        rs.getString("sdt"),
+                        rs.getString("ghe"),
+                        rs.getString("ngay_dat"),
+                        rs.getLong("tong_tien"),
+                        rs.getString("trang_thai")
+                    });
+                }
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tải danh sách vé: " + e.getMessage(), "Lỗi SQL", JOptionPane.ERROR_MESSAGE);
+        }
+    }
     @SuppressWarnings("unchecked")
     // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
     private void initComponents() {
@@ -46,7 +92,7 @@ public class frmVeDaBan extends javax.swing.JFrame {
         setTitle("Quản lý Vé đã bán");
 
         pnlMenu.setBackground(new java.awt.Color(255, 255, 255));
-        pnlMenu.setLayout(new java.awt.FlowLayout(java.awt.FlowLayout.LEFT, 8, 8));
+        pnlMenu.setLayout(new java.awt.FlowLayout(0, 8, 8));
 
         btnMenuTuyenDuong.setBackground(new java.awt.Color(241, 244, 247));
         btnMenuTuyenDuong.setFont(new java.awt.Font("Segoe UI", 1, 12)); // NOI18N
@@ -90,6 +136,8 @@ public class frmVeDaBan extends javax.swing.JFrame {
         pnlMenu.add(btnMenuThongKe);
 
         jLabel1.setText("Mã vé");
+
+        txtMaVe.addActionListener(this::txtMaVeActionPerformed);
 
         jLabel2.setText("Khách hàng");
 
@@ -227,27 +275,140 @@ public class frmVeDaBan extends javax.swing.JFrame {
     }//GEN-LAST:event_btnMenuThongKeActionPerformed
 
     private void btnSearchActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSearchActionPerformed
-        // TODO add your handling code here:
+String maVe = txtMaVe.getText().trim();
+        String hoTen = txtHoTen.getText().trim();
+        loadDataVe(maVe, hoTen);
     }//GEN-LAST:event_btnSearchActionPerformed
 
     private void btnHuyVeActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnHuyVeActionPerformed
-        // TODO add your handling code here:
+int row = tbVeDaBan.getSelectedRow();
+        if (row == -1) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một vé trên bảng để hủy!", "Thông báo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        String maVe = tbVeDaBan.getValueAt(row, 0).toString();
+        String trangThai = tbVeDaBan.getValueAt(row, 7).toString();
+
+        // Bảo vệ dữ liệu: Không cho hủy vé đã hủy trước đó
+        if (trangThai.equalsIgnoreCase("Đã hủy")) {
+            JOptionPane.showMessageDialog(this, "Vé " + maVe + " đã ở trạng thái Đã hủy!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(this,
+                "Bạn có chắc chắn muốn hủy vé " + maVe + " không?",
+                "Xác nhận hủy vé",
+                JOptionPane.YES_NO_OPTION);
+
+        if (confirm == JOptionPane.YES_OPTION) {
+            String sql = "UPDATE ve SET trang_thai = 'Đã hủy' WHERE ma_ve = ?";
+            try (Connection conn = DBConnection.getConnection();
+                 PreparedStatement ps = conn.prepareStatement(sql)) {
+
+                ps.setString(1, maVe);
+                int affected = ps.executeUpdate();
+
+                if (affected > 0) {
+                    JOptionPane.showMessageDialog(this, "Hủy vé " + maVe + " thành công!");
+                    selectedMaVe = "";
+                    loadDataVe(txtMaVe.getText().trim(), txtHoTen.getText().trim());
+                }
+            } catch (SQLException e) {
+                JOptionPane.showMessageDialog(this, "Lỗi khi hủy vé: " + e.getMessage(), "Lỗi SQL", JOptionPane.ERROR_MESSAGE);
+            }
+        }
     }//GEN-LAST:event_btnHuyVeActionPerformed
 
     private void btnInVeActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnInVeActionPerformed
-        // TODO add your handling code here:
-    }//GEN-LAST:event_btnInVeActionPerformed
+int row = tbVeDaBan.getSelectedRow();
+        if (row == -1) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một vé trên bảng để in!", "Thông báo", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        DecimalFormat df = new DecimalFormat("#,###");
+        String maVe = tbVeDaBan.getValueAt(row, 0).toString();
+        String maChuyen = tbVeDaBan.getValueAt(row, 1).toString();
+        String hoTen = tbVeDaBan.getValueAt(row, 2).toString();
+        String sdt = tbVeDaBan.getValueAt(row, 3).toString();
+        String ghe = tbVeDaBan.getValueAt(row, 4).toString();
+        String ngayDat = tbVeDaBan.getValueAt(row, 5).toString();
+        long tongTien = Long.parseLong(tbVeDaBan.getValueAt(row, 6).toString());
+        String trangThai = tbVeDaBan.getValueAt(row, 7).toString();
+
+        // Lấy thêm thông tin hành trình (Điểm đi -> Điểm đến, Ngày đi, Giờ đi, Loại PT) từ CSDL để phiếu vé đầy đủ
+        String hanhTrinh = "N/A";
+        String thoiGianDi = "N/A";
+        String loaiPT = "N/A";
+
+        String sqlInfo = "SELECT td.diem_di, td.diem_den, cd.ngay_di, cd.gio_di, pt.loai_pt, pt.so_hieu "
+                       + "FROM chuyen_di cd "
+                       + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                       + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
+                       + "WHERE cd.ma_chuyen = ?";
+
+        try (Connection conn = DBConnection.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sqlInfo)) {
+            ps.setString(1, maChuyen);
+            ResultSet rs = ps.executeQuery();
+            if (rs.next()) {
+                hanhTrinh = rs.getString("diem_di") + " -> " + rs.getString("diem_den");
+                thoiGianDi = rs.getString("ngay_di") + " lúc " + rs.getString("gio_di");
+                loaiPT = rs.getString("loai_pt") + " (" + rs.getString("so_hieu") + ")";
+            }
+        } catch (SQLException e) {
+            // Nếu lỗi truy vấn phụ vẫn cho in các thông tin cơ bản trên bảng
+        }
+
+        String phieuVe = "==============================================\n"
+                       + "           PHIẾU VÉ HÀNH KHÁCH ĐIỆN TỬ        \n"
+                       + "==============================================\n"
+                       + "Mã vé         : " + maVe + "\n"
+                       + "Hành khách    : " + hoTen + "\n"
+                       + "Số điện thoại : " + sdt + "\n"
+                       + "----------------------------------------------\n"
+                       + "Mã chuyến     : " + maChuyen + "\n"
+                       + "Phương tiện   : " + loaiPT + "\n"
+                       + "Hành trình    : " + hanhTrinh + "\n"
+                       + "Khởi hành     : " + thoiGianDi + "\n"
+                       + "Vị trí ghế    : " + ghe + "\n"
+                       + "----------------------------------------------\n"
+                       + "Ngày đặt vé   : " + ngayDat + "\n"
+                       + "Tổng tiền     : " + df.format(tongTien) + " VNĐ\n"
+                       + "Trạng thái    : " + trangThai + "\n"
+                       + "==============================================";
+
+        // 1. Hiển thị phiếu vé trên hộp thoại JOptionPane
+        JOptionPane.showMessageDialog(this, phieuVe, "In Phiếu Vé - " + maVe, JOptionPane.INFORMATION_MESSAGE);
+
+        // 2. Xuất ra file .txt (xử lý ngoại lệ IOException)
+        String fileName = "PhieuVe_" + maVe + ".txt";
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter(fileName))) {
+            writer.write(phieuVe);
+            JOptionPane.showMessageDialog(this, "Đã lưu phiếu vé ra file: " + fileName);
+        } catch (IOException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi khi xuất file vé: " + e.getMessage(), "Lỗi File", JOptionPane.ERROR_MESSAGE);
+        }    }//GEN-LAST:event_btnInVeActionPerformed
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
-        txtMaVe.setText("");
+    txtMaVe.setText("");
         txtHoTen.setText("");
         selectedMaVe = "";
         tbVeDaBan.clearSelection();
+        loadDataVe("", ""); // Nạp lại toàn bộ danh sách vé ban đầu
     }//GEN-LAST:event_btnCancelActionPerformed
 
     private void tbVeDaBanMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tbVeDaBanMouseClicked
-        // TODO add your handling code here:
+int row = tbVeDaBan.getSelectedRow();
+        if (row != -1) {
+            selectedMaVe = tbVeDaBan.getValueAt(row, 0).toString();
+        }
     }//GEN-LAST:event_tbVeDaBanMouseClicked
+
+    private void txtMaVeActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_txtMaVeActionPerformed
+        // TODO add your handling code here:
+    }//GEN-LAST:event_txtMaVeActionPerformed
 
     public static void main(String args[]) {
         try {
