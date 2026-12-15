@@ -1,6 +1,7 @@
 package hello.banvemaybay.gui;
 
 import hello.banvemaybay.db.DBConnection;
+import hello.banvemaybay.model.ChuyenDi;
 import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
@@ -35,160 +36,6 @@ public class frmChuyenDi extends javax.swing.JFrame {
         tbChuyenDi.setModel(model);
         loadComboBoxes();
         loadData();
-    }
-
-    private void loadComboBoxes() {
-        cbMaTuyen.removeAllItems();
-        cbMaPT.removeAllItems();
-        dsMaTuyen.clear();
-        dsMaPT.clear();
-        try {
-            Connection con = DBConnection.getConnection();
-            if (con == null) {
-                return;
-            }
-
-            PreparedStatement ps1 = con.prepareStatement("SELECT ma_tuyen, diem_di, diem_den FROM tuyen_duong ORDER BY ma_tuyen");
-            ResultSet rs1 = ps1.executeQuery();
-            while (rs1.next()) {
-                dsMaTuyen.add(rs1.getString("ma_tuyen"));
-                cbMaTuyen.addItem(rs1.getString("diem_di") + " -> " + rs1.getString("diem_den"));
-            }
-
-            PreparedStatement ps2 = con.prepareStatement("SELECT ma_pt, loai_pt, so_hieu FROM phuong_tien ORDER BY ma_pt");
-            ResultSet rs2 = ps2.executeQuery();
-            while (rs2.next()) {
-                dsMaPT.add(rs2.getString("ma_pt"));
-                cbMaPT.addItem(rs2.getString("loai_pt") + " - " + rs2.getString("so_hieu"));
-            }
-
-            con.close();
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "Lỗi tải danh sách tuyến/phương tiện: " + e.getMessage());
-        }
-    }
-
-    private void doDuLieuLenBang(ResultSet rs) throws Exception {
-        while (rs.next()) {
-            Date ngayDi = rs.getDate("ngay_di");
-            String ngayStr = "";
-            if (ngayDi != null) {
-                ngayStr = sdf.format(ngayDi);
-            }
-            String phuongTien = rs.getString("loai_pt") + " - " + rs.getString("so_hieu");
-            model.addRow(new Object[]{
-                rs.getString("ma_chuyen"),
-                rs.getString("diem_di"),
-                rs.getString("diem_den"),
-                phuongTien,
-                ngayStr,
-                rs.getString("gio_di"),
-                rs.getInt("gia_ve"),
-                rs.getString("trang_thai")
-            });
-        }
-    }
-
-    private void capNhatChuyenDaKhoiHanh(Connection con) throws Exception {
-        String sql = "UPDATE chuyen_di SET trang_thai = 'Đã khởi hành' "
-                + "WHERE trang_thai IN ('Mở bán', 'Còn vé', 'Hết vé') "
-                + "AND (ngay_di < CURDATE() OR (ngay_di = CURDATE() AND gio_di <= DATE_FORMAT(NOW(), '%H:%i')))";
-        PreparedStatement ps = con.prepareStatement(sql);
-        ps.executeUpdate();
-    }
-
-    private void loadData() {
-        model.setRowCount(0);
-        try {
-            Connection con = DBConnection.getConnection();
-            if (con == null) {
-                JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
-                return;
-            }
-            capNhatChuyenDaKhoiHanh(con);
-            String sql = "SELECT cd.ma_chuyen, td.diem_di, td.diem_den, pt.loai_pt, pt.so_hieu, "
-                    + "cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
-                    + "FROM chuyen_di cd "
-                    + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
-                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt";
-            PreparedStatement ps = con.prepareStatement(sql);
-            ResultSet rs = ps.executeQuery();
-            doDuLieuLenBang(rs);
-            con.close();
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "Lỗi tải chuyến đi: " + e.getMessage());
-        }
-    }
-
-    private void timKiem() {
-        String keyword = txtTimKiem.getText().trim();
-        String loaiPT = cbLocLoaiPT.getSelectedItem().toString();
-
-        if (keyword.isEmpty() && loaiPT.equals("Tất cả")) {
-            loadData();
-            return;
-        }
-
-        model.setRowCount(0);
-        try {
-            Connection con = DBConnection.getConnection();
-            if (con == null) {
-                return;
-            }
-            capNhatChuyenDaKhoiHanh(con);
-
-            String sql = "SELECT cd.ma_chuyen, td.diem_di, td.diem_den, pt.loai_pt, pt.so_hieu, "
-                    + "cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
-                    + "FROM chuyen_di cd "
-                    + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
-                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
-                    + "WHERE 1=1";
-
-            if (!keyword.isEmpty()) {
-                sql += " AND (cd.ma_chuyen LIKE ? OR td.diem_di LIKE ? OR td.diem_den LIKE ? OR pt.so_hieu LIKE ?)";
-            }
-            if (!loaiPT.equals("Tất cả")) {
-                sql += " AND pt.loai_pt = ?";
-            }
-
-            PreparedStatement ps = con.prepareStatement(sql);
-            int idx = 1;
-            if (!keyword.isEmpty()) {
-                String kw = "%" + keyword + "%";
-                ps.setString(idx++, kw);
-                ps.setString(idx++, kw);
-                ps.setString(idx++, kw);
-                ps.setString(idx++, kw);
-            }
-            if (!loaiPT.equals("Tất cả")) {
-                ps.setString(idx, loaiPT);
-            }
-
-            ResultSet rs = ps.executeQuery();
-            doDuLieuLenBang(rs);
-            con.close();
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(this, "Lỗi tìm kiếm chuyến đi: " + e.getMessage());
-        }
-    }
-
-    private boolean kiemTraGioDi(String gioDi) {
-        return gioDi.matches("^([01][0-9]|2[0-3]):[0-5][0-9]$");
-    }
-
-    private boolean laThoiGianQuaKhu(Date sqlDate, String gioDi) {
-        LocalDate ngay = sqlDate.toLocalDate();
-        LocalDate homNay = LocalDate.now();
-        if (ngay.isBefore(homNay)) {
-            return true;
-        }
-        if (ngay.isEqual(homNay)) {
-            LocalTime gio = LocalTime.parse(gioDi);
-            if (!gio.isAfter(LocalTime.now())) {
-                return true;
-            }
-        }
-        return false;
     }
 
     @SuppressWarnings("unchecked")
@@ -453,6 +300,166 @@ public class frmChuyenDi extends javax.swing.JFrame {
         setLocationRelativeTo(null);
     }// </editor-fold>//GEN-END:initComponents
 
+    // ==================== 1. TẢI DỮ LIỆU & TÌM KIẾM ====================
+
+    private void loadComboBoxes() {
+        cbMaTuyen.removeAllItems();
+        cbMaPT.removeAllItems();
+        dsMaTuyen.clear();
+        dsMaPT.clear();
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
+            }
+
+            PreparedStatement ps1 = con.prepareStatement("SELECT ma_tuyen, diem_di, diem_den FROM tuyen_duong ORDER BY ma_tuyen");
+            ResultSet rs1 = ps1.executeQuery();
+            while (rs1.next()) {
+                dsMaTuyen.add(rs1.getString("ma_tuyen"));
+                cbMaTuyen.addItem(rs1.getString("diem_di") + " -> " + rs1.getString("diem_den"));
+            }
+
+            PreparedStatement ps2 = con.prepareStatement("SELECT ma_pt, loai_pt, so_hieu FROM phuong_tien ORDER BY ma_pt");
+            ResultSet rs2 = ps2.executeQuery();
+            while (rs2.next()) {
+                dsMaPT.add(rs2.getString("ma_pt"));
+                cbMaPT.addItem(rs2.getString("loai_pt") + " - " + rs2.getString("so_hieu"));
+            }
+
+            con.close();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tải danh sách tuyến/phương tiện: " + e.getMessage());
+        }
+    }
+
+    private void capNhatChuyenDaKhoiHanh(Connection con) throws Exception {
+        String sql = "UPDATE chuyen_di SET trang_thai = 'Đã khởi hành' "
+                + "WHERE trang_thai IN ('Mở bán', 'Còn vé', 'Hết vé') "
+                + "AND (ngay_di < CURDATE() OR (ngay_di = CURDATE() AND gio_di <= DATE_FORMAT(NOW(), '%H:%i')))";
+        PreparedStatement ps = con.prepareStatement(sql);
+        ps.executeUpdate();
+    }
+
+    private void doDuLieuLenBang(ResultSet rs) throws Exception {
+        while (rs.next()) {
+            Date ngayDi = rs.getDate("ngay_di");
+            String ngayStr = "";
+            if (ngayDi != null) {
+                ngayStr = sdf.format(ngayDi);
+            }
+            String phuongTien = rs.getString("loai_pt") + " - " + rs.getString("so_hieu");
+            model.addRow(new Object[]{
+                rs.getString("ma_chuyen"),
+                rs.getString("diem_di"),
+                rs.getString("diem_den"),
+                phuongTien,
+                ngayStr,
+                rs.getString("gio_di"),
+                rs.getInt("gia_ve"),
+                rs.getString("trang_thai")
+            });
+        }
+    }
+
+    private void loadData() {
+        model.setRowCount(0);
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
+                return;
+            }
+            capNhatChuyenDaKhoiHanh(con);
+            String sql = "SELECT cd.ma_chuyen, td.diem_di, td.diem_den, pt.loai_pt, pt.so_hieu, "
+                    + "cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
+                    + "FROM chuyen_di cd "
+                    + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt";
+            PreparedStatement ps = con.prepareStatement(sql);
+            ResultSet rs = ps.executeQuery();
+            doDuLieuLenBang(rs);
+            con.close();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tải chuyến đi: " + e.getMessage());
+        }
+    }
+
+    private void timKiem() {
+        String keyword = txtTimKiem.getText().trim();
+        String loaiPT = cbLocLoaiPT.getSelectedItem().toString();
+
+        if (keyword.isEmpty() && loaiPT.equals("Tất cả")) {
+            loadData();
+            return;
+        }
+
+        model.setRowCount(0);
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
+            }
+            capNhatChuyenDaKhoiHanh(con);
+
+            String sql = "SELECT cd.ma_chuyen, td.diem_di, td.diem_den, pt.loai_pt, pt.so_hieu, "
+                    + "cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
+                    + "FROM chuyen_di cd "
+                    + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
+                    + "WHERE 1=1";
+
+            if (!keyword.isEmpty()) {
+                sql += " AND (cd.ma_chuyen LIKE ? OR td.diem_di LIKE ? OR td.diem_den LIKE ? OR pt.so_hieu LIKE ?)";
+            }
+            if (!loaiPT.equals("Tất cả")) {
+                sql += " AND pt.loai_pt = ?";
+            }
+
+            PreparedStatement ps = con.prepareStatement(sql);
+            int idx = 1;
+            if (!keyword.isEmpty()) {
+                String kw = "%" + keyword + "%";
+                ps.setString(idx++, kw);
+                ps.setString(idx++, kw);
+                ps.setString(idx++, kw);
+                ps.setString(idx++, kw);
+            }
+            if (!loaiPT.equals("Tất cả")) {
+                ps.setString(idx, loaiPT);
+            }
+
+            ResultSet rs = ps.executeQuery();
+            doDuLieuLenBang(rs);
+            con.close();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tìm kiếm chuyến đi: " + e.getMessage());
+        }
+    }
+
+    // ==================== 2. KIỂM TRA DỮ LIỆU ĐẦU VÀO ====================
+
+    private boolean kiemTraGioDi(String gioDi) {
+        return gioDi.matches("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+    }
+
+    private boolean laThoiGianQuaKhu(Date sqlDate, String gioDi) {
+        LocalDate ngay = sqlDate.toLocalDate();
+        LocalDate homNay = LocalDate.now();
+        if (ngay.isBefore(homNay)) {
+            return true;
+        }
+        if (ngay.isEqual(homNay)) {
+            LocalTime gio = LocalTime.parse(gioDi);
+            if (!gio.isAfter(LocalTime.now())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ==================== 3. CHUYỂN MÀN HÌNH MENU ====================
+
     private void btnMenuTuyenDuongActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnMenuTuyenDuongActionPerformed
         new frmTuyenDuong().setVisible(true);
         dispose();
@@ -477,6 +484,8 @@ public class frmChuyenDi extends javax.swing.JFrame {
         new frmThongKe().setVisible(true);
         dispose();
     }//GEN-LAST:event_btnMenuThongKeActionPerformed
+
+    // ==================== 4. SỰ KIỆN CÁC NÚT & BẢNG ====================
 
     private void btnCreateActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCreateActionPerformed
         String maChuyen = txtMaChuyen.getText().trim();
@@ -516,6 +525,8 @@ public class frmChuyenDi extends javax.swing.JFrame {
         }
         String trangThai = cbTrangThai.getSelectedItem().toString();
 
+        ChuyenDi cd = new ChuyenDi(maChuyen, maTuyen, maPt, sqlDate.toLocalDate(), gioDi, giaVe, trangThai);
+
         try {
             Connection con = DBConnection.getConnection();
             if (con == null) {
@@ -524,13 +535,13 @@ public class frmChuyenDi extends javax.swing.JFrame {
             String sql = "INSERT INTO chuyen_di(ma_chuyen, ma_tuyen, ma_pt, ngay_di, gio_di, gia_ve, trang_thai) "
                     + "VALUES (?, ?, ?, ?, ?, ?, ?)";
             PreparedStatement ps = con.prepareStatement(sql);
-            ps.setString(1, maChuyen);
-            ps.setString(2, maTuyen);
-            ps.setString(3, maPt);
-            ps.setDate(4, sqlDate);
-            ps.setString(5, gioDi);
-            ps.setInt(6, giaVe);
-            ps.setString(7, trangThai);
+            ps.setString(1, cd.getMaChuyen());
+            ps.setString(2, cd.getMaTuyen());
+            ps.setString(3, cd.getMaPt());
+            ps.setDate(4, Date.valueOf(cd.getNgayDi()));
+            ps.setString(5, cd.getGioDi());
+            ps.setInt(6, cd.getGiaVe());
+            ps.setString(7, cd.getTrangThai());
             ps.executeUpdate();
             con.close();
 
@@ -586,6 +597,8 @@ public class frmChuyenDi extends javax.swing.JFrame {
         }
         String trangThai = cbTrangThai.getSelectedItem().toString();
 
+        ChuyenDi cd = new ChuyenDi(selectedId, maTuyen, maPt, sqlDate.toLocalDate(), gioDi, giaVe, trangThai);
+
         try {
             Connection con = DBConnection.getConnection();
             if (con == null) {
@@ -594,13 +607,13 @@ public class frmChuyenDi extends javax.swing.JFrame {
             String sql = "UPDATE chuyen_di SET ma_tuyen = ?, ma_pt = ?, ngay_di = ?, gio_di = ?, gia_ve = ?, trang_thai = ? "
                     + "WHERE ma_chuyen = ?";
             PreparedStatement ps = con.prepareStatement(sql);
-            ps.setString(1, maTuyen);
-            ps.setString(2, maPt);
-            ps.setDate(3, sqlDate);
-            ps.setString(4, gioDi);
-            ps.setInt(5, giaVe);
-            ps.setString(6, trangThai);
-            ps.setString(7, selectedId);
+            ps.setString(1, cd.getMaTuyen());
+            ps.setString(2, cd.getMaPt());
+            ps.setDate(3, Date.valueOf(cd.getNgayDi()));
+            ps.setString(4, cd.getGioDi());
+            ps.setInt(5, cd.getGiaVe());
+            ps.setString(6, cd.getTrangThai());
+            ps.setString(7, cd.getMaChuyen());
             ps.executeUpdate();
             con.close();
 
