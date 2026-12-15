@@ -43,6 +43,33 @@ public class frmDatVe extends javax.swing.JFrame {
         loadChuyenDi();
     }
 
+    private void capNhatChuyenDaKhoiHanh(Connection con) throws Exception {
+        String sqlAuto = "UPDATE chuyen_di SET trang_thai = 'Đã khởi hành' "
+                + "WHERE trang_thai IN ('Mở bán', 'Còn vé', 'Hết vé') "
+                + "AND (ngay_di < CURDATE() OR (ngay_di = CURDATE() AND gio_di <= DATE_FORMAT(NOW(), '%H:%i')))";
+        PreparedStatement psAuto = con.prepareStatement(sqlAuto);
+        psAuto.executeUpdate();
+    }
+
+    private void doDuLieuLenBang(ResultSet rs) throws Exception {
+        while (rs.next()) {
+            Date ngayDi = rs.getDate("ngay_di");
+            String ngayStr = "";
+            if (ngayDi != null) {
+                ngayStr = sdf.format(ngayDi);
+            }
+            model.addRow(new Object[]{
+                rs.getString("ma_chuyen"),
+                rs.getString("loai_pt"),
+                rs.getString("diem_di"),
+                rs.getString("diem_den"),
+                ngayStr,
+                rs.getString("gio_di"),
+                rs.getInt("gia_ve")
+            });
+        }
+    }
+
     private void loadChuyenDi() {
         model.setRowCount(0);
         try {
@@ -51,57 +78,77 @@ public class frmDatVe extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
                 return;
             }
+            capNhatChuyenDaKhoiHanh(con);
 
-            // Tự động chuyển các chuyến đã qua ngày/giờ sang 'Đã khởi hành'
-            String sqlAuto = "UPDATE chuyen_di SET trang_thai = 'Đã khởi hành' "
-                    + "WHERE trang_thai IN ('Mở bán', 'Còn vé', 'Hết vé') "
-                    + "AND (ngay_di < CURDATE() OR (ngay_di = CURDATE() AND gio_di <= DATE_FORMAT(NOW(), '%H:%i')))";
-            PreparedStatement psAuto = con.prepareStatement(sqlAuto);
-            psAuto.executeUpdate();
-
-            String loai = cbLoaiPT.getSelectedItem().toString();
-            PreparedStatement ps;
-            if (loai.equals("Tất cả")) {
-                String sql = "SELECT cd.ma_chuyen, pt.loai_pt, td.diem_di, td.diem_den, cd.ngay_di, cd.gio_di, cd.gia_ve "
-                        + "FROM chuyen_di cd "
-                        + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
-                        + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
-                        + "WHERE cd.trang_thai IN ('Mở bán', 'Còn vé') "
-                        + "AND (cd.ngay_di > CURDATE() OR (cd.ngay_di = CURDATE() AND cd.gio_di > DATE_FORMAT(NOW(), '%H:%i'))) "
-                        + "ORDER BY cd.ngay_di, cd.gio_di";
-                ps = con.prepareStatement(sql);
-            } else {
-                String sql = "SELECT cd.ma_chuyen, pt.loai_pt, td.diem_di, td.diem_den, cd.ngay_di, cd.gio_di, cd.gia_ve "
-                        + "FROM chuyen_di cd "
-                        + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
-                        + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
-                        + "WHERE cd.trang_thai IN ('Mở bán', 'Còn vé') AND pt.loai_pt = ? "
-                        + "AND (cd.ngay_di > CURDATE() OR (cd.ngay_di = CURDATE() AND cd.gio_di > DATE_FORMAT(NOW(), '%H:%i'))) "
-                        + "ORDER BY cd.ngay_di, cd.gio_di";
-                ps = con.prepareStatement(sql);
-                ps.setString(1, loai);
-            }
-
+            String sql = "SELECT cd.ma_chuyen, pt.loai_pt, td.diem_di, td.diem_den, cd.ngay_di, cd.gio_di, cd.gia_ve "
+                    + "FROM chuyen_di cd "
+                    + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
+                    + "WHERE cd.trang_thai IN ('Mở bán', 'Còn vé') "
+                    + "AND (cd.ngay_di > CURDATE() OR (cd.ngay_di = CURDATE() AND cd.gio_di > DATE_FORMAT(NOW(), '%H:%i'))) "
+                    + "ORDER BY cd.ngay_di, cd.gio_di";
+            PreparedStatement ps = con.prepareStatement(sql);
             ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                Date ngayDi = rs.getDate("ngay_di");
-                String ngayStr = "";
-                if (ngayDi != null) {
-                    ngayStr = sdf.format(ngayDi);
-                }
-                model.addRow(new Object[]{
-                    rs.getString("ma_chuyen"),
-                    rs.getString("loai_pt"),
-                    rs.getString("diem_di"),
-                    rs.getString("diem_den"),
-                    ngayStr,
-                    rs.getString("gio_di"),
-                    rs.getInt("gia_ve")
-                });
-            }
+            doDuLieuLenBang(rs);
             con.close();
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Lỗi tải danh sách chuyến đi: " + e.getMessage());
+        }
+    }
+
+    private void timChuyen() {
+        String diemDi = txtTimDiemDi.getText().trim();
+        String diemDen = txtTimDiemDen.getText().trim();
+        String loai = cbLoaiPT.getSelectedItem().toString();
+
+        if (diemDi.isEmpty() && diemDen.isEmpty() && loai.equals("Tất cả")) {
+            loadChuyenDi();
+            return;
+        }
+
+        model.setRowCount(0);
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
+            }
+            capNhatChuyenDaKhoiHanh(con);
+
+            String sql = "SELECT cd.ma_chuyen, pt.loai_pt, td.diem_di, td.diem_den, cd.ngay_di, cd.gio_di, cd.gia_ve "
+                    + "FROM chuyen_di cd "
+                    + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
+                    + "WHERE cd.trang_thai IN ('Mở bán', 'Còn vé') "
+                    + "AND (cd.ngay_di > CURDATE() OR (cd.ngay_di = CURDATE() AND cd.gio_di > DATE_FORMAT(NOW(), '%H:%i')))";
+
+            if (!diemDi.isEmpty()) {
+                sql += " AND td.diem_di LIKE ?";
+            }
+            if (!diemDen.isEmpty()) {
+                sql += " AND td.diem_den LIKE ?";
+            }
+            if (!loai.equals("Tất cả")) {
+                sql += " AND pt.loai_pt = ?";
+            }
+            sql += " ORDER BY cd.ngay_di, cd.gio_di";
+
+            PreparedStatement ps = con.prepareStatement(sql);
+            int idx = 1;
+            if (!diemDi.isEmpty()) {
+                ps.setString(idx++, "%" + diemDi + "%");
+            }
+            if (!diemDen.isEmpty()) {
+                ps.setString(idx++, "%" + diemDen + "%");
+            }
+            if (!loai.equals("Tất cả")) {
+                ps.setString(idx, loai);
+            }
+
+            ResultSet rs = ps.executeQuery();
+            doDuLieuLenBang(rs);
+            con.close();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tìm kiếm chuyến đi: " + e.getMessage());
         }
     }
 
@@ -206,6 +253,11 @@ public class frmDatVe extends javax.swing.JFrame {
         lblTongTien = new javax.swing.JLabel();
         jLabel6 = new javax.swing.JLabel();
         cbLoaiPT = new javax.swing.JComboBox<>();
+        jLabel7 = new javax.swing.JLabel();
+        txtTimDiemDi = new javax.swing.JTextField();
+        jLabel8 = new javax.swing.JLabel();
+        txtTimDiemDen = new javax.swing.JTextField();
+        btnSearch = new javax.swing.JButton();
         btnDatVe = new javax.swing.JButton();
         btnCancel = new javax.swing.JButton();
         lblGheDaDat = new javax.swing.JLabel();
@@ -273,10 +325,20 @@ public class frmDatVe extends javax.swing.JFrame {
         lblTongTien.setForeground(new java.awt.Color(0, 100, 224));
         lblTongTien.setText("0 đ");
 
-        jLabel6.setText("Lọc phương tiện");
+        jLabel6.setText("Loại");
 
         cbLoaiPT.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Tất cả", "Máy bay", "Xe khách" }));
         cbLoaiPT.addActionListener(this::cbLoaiPTActionPerformed);
+
+        jLabel7.setText("Điểm đi");
+
+        jLabel8.setText("Điểm đến");
+
+        btnSearch.setBackground(new java.awt.Color(228, 233, 238));
+        btnSearch.setFont(new java.awt.Font("Segoe UI", 1, 12)); // NOI18N
+        btnSearch.setForeground(new java.awt.Color(10, 19, 23));
+        btnSearch.setText("Tìm kiếm");
+        btnSearch.addActionListener(this::btnSearchActionPerformed);
 
         btnDatVe.setBackground(new java.awt.Color(0, 100, 224));
         btnDatVe.setFont(new java.awt.Font("Segoe UI", 1, 12)); // NOI18N
@@ -345,21 +407,35 @@ public class frmDatVe extends javax.swing.JFrame {
                             .addComponent(txtHoTen)
                             .addComponent(txtSdt))
                         .addGap(24, 24, 24)
-                        .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
-                            .addComponent(jLabel4, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                            .addComponent(jLabel5, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                            .addComponent(jLabel6, javax.swing.GroupLayout.DEFAULT_SIZE, 105, Short.MAX_VALUE))
-                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
                         .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                            .addComponent(txtGhe)
-                            .addComponent(lblTongTien, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                            .addComponent(cbLoaiPT, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
+                            .addGroup(layout.createSequentialGroup()
+                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
+                                    .addComponent(jLabel4, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                                    .addComponent(jLabel5, javax.swing.GroupLayout.DEFAULT_SIZE, 105, Short.MAX_VALUE))
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                                    .addComponent(txtGhe)
+                                    .addComponent(lblTongTien, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
+                            .addGroup(layout.createSequentialGroup()
+                                .addGap(68, 68, 68)
+                                .addComponent(btnDatVe, javax.swing.GroupLayout.PREFERRED_SIZE, 140, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                                .addComponent(btnCancel, javax.swing.GroupLayout.PREFERRED_SIZE, 90, javax.swing.GroupLayout.PREFERRED_SIZE)
+                                .addGap(0, 0, Short.MAX_VALUE))))
                     .addGroup(layout.createSequentialGroup()
-                        .addGap(220, 220, 220)
-                        .addComponent(btnDatVe, javax.swing.GroupLayout.PREFERRED_SIZE, 140, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(18, 18, 18)
-                        .addComponent(btnCancel, javax.swing.GroupLayout.PREFERRED_SIZE, 90, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(0, 0, Short.MAX_VALUE)))
+                        .addComponent(jLabel7)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(txtTimDiemDi)
+                        .addGap(12, 12, 12)
+                        .addComponent(jLabel8)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(txtTimDiemDen)
+                        .addGap(12, 12, 12)
+                        .addComponent(jLabel6)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                        .addComponent(cbLoaiPT, javax.swing.GroupLayout.PREFERRED_SIZE, 105, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.UNRELATED)
+                        .addComponent(btnSearch, javax.swing.GroupLayout.PREFERRED_SIZE, 95, javax.swing.GroupLayout.PREFERRED_SIZE)))
                 .addGap(16, 16, 16))
         );
         layout.setVerticalGroup(
@@ -382,16 +458,21 @@ public class frmDatVe extends javax.swing.JFrame {
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(jLabel3)
                     .addComponent(txtSdt, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
-                    .addComponent(jLabel6)
-                    .addComponent(cbLoaiPT, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
-                .addGap(18, 18, 18)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnDatVe)
                     .addComponent(btnCancel))
-                .addGap(12, 12, 12)
+                .addGap(16, 16, 16)
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(jLabel7)
+                    .addComponent(txtTimDiemDi, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jLabel8)
+                    .addComponent(txtTimDiemDen, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jLabel6)
+                    .addComponent(cbLoaiPT, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(btnSearch))
+                .addGap(10, 10, 10)
                 .addComponent(lblGheDaDat)
                 .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
-                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 240, Short.MAX_VALUE)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 220, Short.MAX_VALUE)
                 .addGap(16, 16, 16))
         );
 
@@ -541,19 +622,27 @@ public class frmDatVe extends javax.swing.JFrame {
     }//GEN-LAST:event_btnDatVeActionPerformed
 
     private void cbLoaiPTActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_cbLoaiPTActionPerformed
-        loadChuyenDi();
+        timChuyen();
     }//GEN-LAST:event_cbLoaiPTActionPerformed
+
+    private void btnSearchActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSearchActionPerformed
+        timChuyen();
+    }//GEN-LAST:event_btnSearchActionPerformed
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
         txtMaChuyen.setText("");
         txtHoTen.setText("");
         txtSdt.setText("");
         txtGhe.setText("");
+        txtTimDiemDi.setText("");
+        txtTimDiemDen.setText("");
+        cbLoaiPT.setSelectedIndex(0);
         lblTongTien.setText("0 đ");
         lblGheDaDat.setText("Ghế đã đặt: (chọn một chuyến trên bảng để xem)");
         selectedMaChuyen = "";
         selectedGiaVe = 0;
         tbChuyenDi.clearSelection();
+        loadChuyenDi();
     }//GEN-LAST:event_btnCancelActionPerformed
 
     private void tbChuyenDiMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tbChuyenDiMouseClicked
@@ -591,6 +680,7 @@ public class frmDatVe extends javax.swing.JFrame {
     private javax.swing.JButton btnMenuThongKe;
     private javax.swing.JButton btnMenuTuyenDuong;
     private javax.swing.JButton btnMenuVeDaBan;
+    private javax.swing.JButton btnSearch;
     private javax.swing.JComboBox<String> cbLoaiPT;
     private javax.swing.JLabel jLabel1;
     private javax.swing.JLabel jLabel2;
@@ -598,6 +688,8 @@ public class frmDatVe extends javax.swing.JFrame {
     private javax.swing.JLabel jLabel4;
     private javax.swing.JLabel jLabel5;
     private javax.swing.JLabel jLabel6;
+    private javax.swing.JLabel jLabel7;
+    private javax.swing.JLabel jLabel8;
     private javax.swing.JScrollPane jScrollPane1;
     private javax.swing.JLabel lblGheDaDat;
     private javax.swing.JLabel lblTongTien;
@@ -607,5 +699,7 @@ public class frmDatVe extends javax.swing.JFrame {
     private javax.swing.JTextField txtHoTen;
     private javax.swing.JTextField txtMaChuyen;
     private javax.swing.JTextField txtSdt;
+    private javax.swing.JTextField txtTimDiemDen;
+    private javax.swing.JTextField txtTimDiemDi;
     // End of variables declaration//GEN-END:variables
 }
