@@ -1,5 +1,12 @@
 package hello.banvemaybay.gui;
 
+import hello.banvemaybay.db.DBConnection;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import javax.swing.JOptionPane;
+
 public class frmTuyenDuong extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger
@@ -19,6 +26,29 @@ public class frmTuyenDuong extends javax.swing.JFrame {
             }
         };
         tbTuyenDuong.setModel(model);
+        loadData();
+    }
+
+    private void loadData() {
+        model.setRowCount(0);
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
+            return;
+        }
+        String sql = "SELECT ma_tuyen, diem_di, diem_den, khoang_cach FROM tuyen_duong";
+        try (con; PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                model.addRow(new Object[] {
+                    rs.getString("ma_tuyen"),
+                    rs.getString("diem_di"),
+                    rs.getString("diem_den"),
+                    rs.getInt("khoang_cach")
+                });
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tải dữ liệu: " + e.getMessage());
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -270,19 +300,116 @@ public class frmTuyenDuong extends javax.swing.JFrame {
     }// GEN-LAST:event_btnMenuThongKeActionPerformed
 
     private void btnCreateActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_btnCreateActionPerformed
-        // TODO add your handling code here:
+        String maTuyen = txtMaTuyen.getText().trim();
+        String diemDi = txtDiemDi.getText().trim();
+        String diemDen = txtDiemDen.getText().trim();
+        String kcText = txtKhoangCach.getText().trim();
+
+        if (maTuyen.isEmpty() || diemDi.isEmpty() || diemDen.isEmpty() || kcText.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin!");
+            return;
+        }
+
+        int khoangCach;
+        try {
+            khoangCach = Integer.parseInt(kcText);
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Khoảng cách phải là số nguyên!");
+            return;
+        }
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "INSERT INTO tuyen_duong(ma_tuyen, diem_di, diem_den, khoang_cach) VALUES (?, ?, ?, ?)";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, maTuyen);
+            ps.setString(2, diemDi);
+            ps.setString(3, diemDen);
+            ps.setInt(4, khoangCach);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Thêm tuyến đường thành công!");
+            loadData();
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi thêm tuyến (có thể trùng mã tuyến): " + e.getMessage());
+        }
     }// GEN-LAST:event_btnCreateActionPerformed
 
     private void btnUpdateActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_btnUpdateActionPerformed
-        // TODO add your handling code here:
+        if (selectedId.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một tuyến đường trên bảng để sửa!");
+            return;
+        }
+
+        String diemDi = txtDiemDi.getText().trim();
+        String diemDen = txtDiemDen.getText().trim();
+        String kcText = txtKhoangCach.getText().trim();
+
+        if (diemDi.isEmpty() || diemDen.isEmpty() || kcText.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin!");
+            return;
+        }
+
+        int khoangCach;
+        try {
+            khoangCach = Integer.parseInt(kcText);
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Khoảng cách phải là số nguyên!");
+            return;
+        }
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "UPDATE tuyen_duong SET diem_di = ?, diem_den = ?, khoang_cach = ? WHERE ma_tuyen = ?";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, diemDi);
+            ps.setString(2, diemDen);
+            ps.setInt(3, khoangCach);
+            ps.setString(4, selectedId);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Cập nhật tuyến đường thành công!");
+            loadData();
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi cập nhật: " + e.getMessage());
+        }
     }// GEN-LAST:event_btnUpdateActionPerformed
 
     private void btnDeleteActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_btnDeleteActionPerformed
-        // TODO add your handling code here:
+        if (selectedId.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một tuyến đường trên bảng để xóa!");
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(
+                this, "Bạn có chắc muốn xóa tuyến " + selectedId + "?", "Xác nhận xóa", JOptionPane.YES_NO_OPTION);
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "DELETE FROM tuyen_duong WHERE ma_tuyen = ?";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, selectedId);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Xóa tuyến đường thành công!");
+            loadData();
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Không thể xóa tuyến này (đang có chuyến đi sử dụng)!");
+        }
     }// GEN-LAST:event_btnDeleteActionPerformed
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_btnCancelActionPerformed
         txtMaTuyen.setText("");
+        txtMaTuyen.setEditable(true);
         txtDiemDi.setText("");
         txtDiemDen.setText("");
         txtKhoangCach.setText("");
@@ -291,7 +418,16 @@ public class frmTuyenDuong extends javax.swing.JFrame {
     }// GEN-LAST:event_btnCancelActionPerformed
 
     private void tbTuyenDuongMouseClicked(java.awt.event.MouseEvent evt) {// GEN-FIRST:event_tbTuyenDuongMouseClicked
-        // TODO add your handling code here:
+        int row = tbTuyenDuong.getSelectedRow();
+        if (row == -1) {
+            return;
+        }
+        selectedId = model.getValueAt(row, 0).toString();
+        txtMaTuyen.setText(selectedId);
+        txtMaTuyen.setEditable(false);
+        txtDiemDi.setText(model.getValueAt(row, 1).toString());
+        txtDiemDen.setText(model.getValueAt(row, 2).toString());
+        txtKhoangCach.setText(model.getValueAt(row, 3).toString());
     }// GEN-LAST:event_tbTuyenDuongMouseClicked
 
     public static void main(String args[]) {

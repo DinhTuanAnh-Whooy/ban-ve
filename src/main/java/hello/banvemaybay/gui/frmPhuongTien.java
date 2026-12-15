@@ -1,5 +1,12 @@
 package hello.banvemaybay.gui;
 
+import hello.banvemaybay.db.DBConnection;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import javax.swing.JOptionPane;
+
 public class frmPhuongTien extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(frmPhuongTien.class.getName());
@@ -17,6 +24,29 @@ public class frmPhuongTien extends javax.swing.JFrame {
             }
         };
         tbPhuongTien.setModel(model);
+        loadData();
+    }
+
+    private void loadData() {
+        model.setRowCount(0);
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
+            return;
+        }
+        String sql = "SELECT ma_pt, so_hieu, loai_pt, so_ghe FROM phuong_tien";
+        try (con; PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                model.addRow(new Object[] {
+                    rs.getString("ma_pt"),
+                    rs.getString("so_hieu"),
+                    rs.getString("loai_pt"),
+                    rs.getInt("so_ghe")
+                });
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tải dữ liệu: " + e.getMessage());
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -250,19 +280,124 @@ public class frmPhuongTien extends javax.swing.JFrame {
     }//GEN-LAST:event_btnMenuThongKeActionPerformed
 
     private void btnCreateActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCreateActionPerformed
-        // TODO add your handling code here:
+        String maPt = txtMaPT.getText().trim();
+        String soHieu = txtSoHieu.getText().trim();
+        String loaiPt = cbLoaiPT.getSelectedItem().toString();
+        String soGheText = txtSoGhe.getText().trim();
+
+        if (maPt.isEmpty() || soHieu.isEmpty() || soGheText.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin!");
+            return;
+        }
+
+        int soGhe;
+        try {
+            soGhe = Integer.parseInt(soGheText);
+            if (soGhe <= 0) {
+                JOptionPane.showMessageDialog(this, "Số ghế phải lớn hơn 0!");
+                return;
+            }
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Số ghế phải là số nguyên!");
+            return;
+        }
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "INSERT INTO phuong_tien(ma_pt, so_hieu, loai_pt, so_ghe) VALUES (?, ?, ?, ?)";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, maPt);
+            ps.setString(2, soHieu);
+            ps.setString(3, loaiPt);
+            ps.setInt(4, soGhe);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Thêm phương tiện thành công!");
+            loadData();
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi thêm phương tiện (có thể trùng mã PT): " + e.getMessage());
+        }
     }//GEN-LAST:event_btnCreateActionPerformed
 
     private void btnUpdateActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnUpdateActionPerformed
-        // TODO add your handling code here:
+        if (selectedId.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một phương tiện trên bảng để sửa!");
+            return;
+        }
+
+        String soHieu = txtSoHieu.getText().trim();
+        String loaiPt = cbLoaiPT.getSelectedItem().toString();
+        String soGheText = txtSoGhe.getText().trim();
+
+        if (soHieu.isEmpty() || soGheText.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin!");
+            return;
+        }
+
+        int soGhe;
+        try {
+            soGhe = Integer.parseInt(soGheText);
+            if (soGhe <= 0) {
+                JOptionPane.showMessageDialog(this, "Số ghế phải lớn hơn 0!");
+                return;
+            }
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Số ghế phải là số nguyên!");
+            return;
+        }
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "UPDATE phuong_tien SET so_hieu = ?, loai_pt = ?, so_ghe = ? WHERE ma_pt = ?";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, soHieu);
+            ps.setString(2, loaiPt);
+            ps.setInt(3, soGhe);
+            ps.setString(4, selectedId);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Cập nhật phương tiện thành công!");
+            loadData();
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi cập nhật: " + e.getMessage());
+        }
     }//GEN-LAST:event_btnUpdateActionPerformed
 
     private void btnDeleteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnDeleteActionPerformed
-        // TODO add your handling code here:
+        if (selectedId.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một phương tiện trên bảng để xóa!");
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(
+                this, "Bạn có chắc muốn xóa phương tiện " + selectedId + "?", "Xác nhận xóa", JOptionPane.YES_NO_OPTION);
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "DELETE FROM phuong_tien WHERE ma_pt = ?";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, selectedId);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Xóa phương tiện thành công!");
+            loadData();
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Không thể xóa phương tiện này (đang có chuyến đi sử dụng)!");
+        }
     }//GEN-LAST:event_btnDeleteActionPerformed
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
         txtMaPT.setText("");
+        txtMaPT.setEditable(true);
         txtSoHieu.setText("");
         cbLoaiPT.setSelectedIndex(0);
         txtSoGhe.setText("");
@@ -271,7 +406,16 @@ public class frmPhuongTien extends javax.swing.JFrame {
     }//GEN-LAST:event_btnCancelActionPerformed
 
     private void tbPhuongTienMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tbPhuongTienMouseClicked
-        // TODO add your handling code here:
+        int row = tbPhuongTien.getSelectedRow();
+        if (row == -1) {
+            return;
+        }
+        selectedId = model.getValueAt(row, 0).toString();
+        txtMaPT.setText(selectedId);
+        txtMaPT.setEditable(false);
+        txtSoHieu.setText(model.getValueAt(row, 1).toString());
+        cbLoaiPT.setSelectedItem(model.getValueAt(row, 2).toString());
+        txtSoGhe.setText(model.getValueAt(row, 3).toString());
     }//GEN-LAST:event_tbPhuongTienMouseClicked
 
     public static void main(String args[]) {
