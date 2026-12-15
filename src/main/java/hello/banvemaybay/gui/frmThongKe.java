@@ -1,5 +1,13 @@
 package hello.banvemaybay.gui;
 
+import hello.banvemaybay.db.DBConnection;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.text.DecimalFormat;
+import javax.swing.JOptionPane;
+
 public class frmThongKe extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(frmThongKe.class.getName());
@@ -220,8 +228,74 @@ public class frmThongKe extends javax.swing.JFrame {
     }//GEN-LAST:event_btnMenuVeDaBanActionPerformed
 
     private void btnThongKeActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnThongKeActionPerformed
-        // TODO add your handling code here:
-    }//GEN-LAST:event_btnThongKeActionPerformed
+// 1. Lấy ngày từ 2 ô JSpinner trên giao diện
+    java.util.Date tuNgayUtil = (java.util.Date) spnTuNgay.getValue();
+    java.util.Date denNgayUtil = (java.util.Date) spnDenNgay.getValue();
+
+    // Kiểm tra điều kiện ngày hợp lệ (ăn điểm kiểm tra dữ liệu đầu vào)
+    if (tuNgayUtil.after(denNgayUtil)) {
+        JOptionPane.showMessageDialog(this, "Từ ngày không được lớn hơn Đến ngày!", "Cảnh báo", JOptionPane.WARNING_MESSAGE);
+        return;
+    }
+
+    // Chuyển sang định dạng ngày của SQL
+    java.sql.Date tuNgaySql = new java.sql.Date(tuNgayUtil.getTime());
+    java.sql.Date denNgaySql = new java.sql.Date(denNgayUtil.getTime());
+    DecimalFormat df = new DecimalFormat("#,###");
+
+    // 2. Câu SQL tính 3 con số tổng (Tổng vé, Tổng doanh thu vé không hủy, Số vé đã hủy)
+    String sqlTongQuan = "SELECT "
+            + "COUNT(*) AS tong_ve, "
+            + "COALESCE(SUM(CASE WHEN trang_thai <> 'Đã hủy' THEN tong_tien ELSE 0 END), 0) AS doanh_thu, "
+            + "COALESCE(SUM(CASE WHEN trang_thai = 'Đã hủy' THEN 1 ELSE 0 END), 0) AS ve_huy "
+            + "FROM ve "
+            + "WHERE DATE(ngay_dat) BETWEEN ? AND ?";
+
+    // 3. Câu SQL nhóm theo tuyến đường đổ ra 3 cột của bảng tbThongKe
+    String sqlTheoTuyen = "SELECT CONCAT(td.diem_di, ' - ', td.diem_den) AS tuyen_duong, "
+            + "COUNT(v.ma_ve) AS so_ve, "
+            + "COALESCE(SUM(CASE WHEN v.trang_thai <> 'Đã hủy' THEN v.tong_tien ELSE 0 END), 0) AS doanh_thu_tuyen "
+            + "FROM ve v "
+            + "JOIN chuyen_di cd ON v.ma_chuyen = cd.ma_chuyen "
+            + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+            + "WHERE DATE(v.ngay_dat) BETWEEN ? AND ? "
+            + "GROUP BY td.ma_tuyen, td.diem_di, td.diem_den";
+
+    try (Connection conn = DBConnection.getConnection()) {
+        if (conn == null) {
+            JOptionPane.showMessageDialog(this, "Không thể kết nối CSDL! Hãy kiểm tra XAMPP.", "Lỗi kết nối", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        // Chạy câu lệnh 1 cập nhật 3 JLabel
+        try (PreparedStatement ps1 = conn.prepareStatement(sqlTongQuan)) {
+            ps1.setDate(1, tuNgaySql);
+            ps1.setDate(2, denNgaySql);
+            ResultSet rs1 = ps1.executeQuery();
+            if (rs1.next()) {
+                lblTongVe.setText("Tổng vé bán: " + rs1.getInt("tong_ve"));
+                lblDoanhThu.setText("Tổng doanh thu: " + df.format(rs1.getDouble("doanh_thu")) + " đ");
+                lblVeHuy.setText("Vé đã hủy: " + rs1.getInt("ve_huy"));
+            }
+        }
+
+        // Chạy câu lệnh 2 đổ vào biến 'model' của tbThongKe
+        model.setRowCount(0);
+        try (PreparedStatement ps2 = conn.prepareStatement(sqlTheoTuyen)) {
+            ps2.setDate(1, tuNgaySql);
+            ps2.setDate(2, denNgaySql);
+            ResultSet rs2 = ps2.executeQuery();
+            while (rs2.next()) {
+                model.addRow(new Object[]{
+                    rs2.getString("tuyen_duong"),
+                    rs2.getInt("so_ve"),
+                    rs2.getLong("doanh_thu_tuyen")
+                });
+            }
+        }
+    } catch (SQLException e) {
+        JOptionPane.showMessageDialog(this, "Lỗi truy vấn thống kê: " + e.getMessage(), "Lỗi SQL", JOptionPane.ERROR_MESSAGE);
+    }    }//GEN-LAST:event_btnThongKeActionPerformed
 
     public static void main(String args[]) {
         try {
