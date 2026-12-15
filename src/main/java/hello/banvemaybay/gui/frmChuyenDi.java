@@ -7,6 +7,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.text.SimpleDateFormat;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import javax.swing.JOptionPane;
 
@@ -18,6 +19,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
     private ArrayList<String> dsMaTuyen = new ArrayList<>();
     private ArrayList<String> dsMaPT = new ArrayList<>();
     String selectedId = "";
+    String selectedTrangThai = "";
 
     public frmChuyenDi() {
         initComponents();
@@ -87,6 +89,14 @@ public class frmChuyenDi extends javax.swing.JFrame {
         }
     }
 
+    private void capNhatChuyenDaKhoiHanh(Connection con) throws Exception {
+        String sql = "UPDATE chuyen_di SET trang_thai = 'Đã khởi hành' "
+                + "WHERE trang_thai IN ('Mở bán', 'Còn vé', 'Hết vé') "
+                + "AND (ngay_di < CURDATE() OR (ngay_di = CURDATE() AND gio_di <= DATE_FORMAT(NOW(), '%H:%i')))";
+        PreparedStatement ps = con.prepareStatement(sql);
+        ps.executeUpdate();
+    }
+
     private void loadData() {
         model.setRowCount(0);
         try {
@@ -95,6 +105,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
                 return;
             }
+            capNhatChuyenDaKhoiHanh(con);
             String sql = "SELECT cd.ma_chuyen, td.diem_di, td.diem_den, pt.loai_pt, pt.so_hieu, "
                     + "cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
                     + "FROM chuyen_di cd "
@@ -124,6 +135,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
             if (con == null) {
                 return;
             }
+            capNhatChuyenDaKhoiHanh(con);
 
             String sql = "SELECT cd.ma_chuyen, td.diem_di, td.diem_den, pt.loai_pt, pt.so_hieu, "
                     + "cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
@@ -162,6 +174,21 @@ public class frmChuyenDi extends javax.swing.JFrame {
 
     private boolean kiemTraGioDi(String gioDi) {
         return gioDi.matches("^([01][0-9]|2[0-3]):[0-5][0-9]$");
+    }
+
+    private boolean laThoiGianQuaKhu(Date sqlDate, String gioDi) {
+        LocalDate ngay = sqlDate.toLocalDate();
+        LocalDate homNay = LocalDate.now();
+        if (ngay.isBefore(homNay)) {
+            return true;
+        }
+        if (ngay.isEqual(homNay)) {
+            LocalTime gio = LocalTime.parse(gioDi);
+            if (!gio.isAfter(LocalTime.now())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @SuppressWarnings("unchecked")
@@ -264,7 +291,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
 
         jLabel7.setText("Trạng thái");
 
-        cbTrangThai.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Mở bán", "Hết vé", "Đã hủy" }));
+        cbTrangThai.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Mở bán", "Hết vé", "Đã khởi hành", "Đã hủy" }));
 
         jLabel8.setText("Tìm kiếm");
 
@@ -483,8 +510,8 @@ public class frmChuyenDi extends javax.swing.JFrame {
         String maPt = dsMaPT.get(cbMaPT.getSelectedIndex());
         java.util.Date utilDate = (java.util.Date) spnNgayDi.getValue();
         Date sqlDate = new Date(utilDate.getTime());
-        if (sqlDate.toLocalDate().isBefore(LocalDate.now())) {
-            JOptionPane.showMessageDialog(this, "Ngày đi không được ở trong quá khứ!");
+        if (laThoiGianQuaKhu(sqlDate, gioDi)) {
+            JOptionPane.showMessageDialog(this, "Ngày giờ khởi hành phải ở trong tương lai!");
             return;
         }
         String trangThai = cbTrangThai.getSelectedItem().toString();
@@ -519,6 +546,10 @@ public class frmChuyenDi extends javax.swing.JFrame {
             JOptionPane.showMessageDialog(this, "Vui lòng chọn một chuyến đi trên bảng để sửa!");
             return;
         }
+        if (selectedTrangThai.equals("Đã khởi hành")) {
+            JOptionPane.showMessageDialog(this, "Chuyến đã khởi hành, không thể sửa để bảo toàn lịch sử!");
+            return;
+        }
 
         String gioDi = txtGioDi.getText().trim();
         String giaVeText = txtGiaVe.getText().trim();
@@ -549,8 +580,8 @@ public class frmChuyenDi extends javax.swing.JFrame {
         String maPt = dsMaPT.get(cbMaPT.getSelectedIndex());
         java.util.Date utilDate = (java.util.Date) spnNgayDi.getValue();
         Date sqlDate = new Date(utilDate.getTime());
-        if (sqlDate.toLocalDate().isBefore(LocalDate.now())) {
-            JOptionPane.showMessageDialog(this, "Ngày đi không được ở trong quá khứ!");
+        if (laThoiGianQuaKhu(sqlDate, gioDi)) {
+            JOptionPane.showMessageDialog(this, "Ngày giờ khởi hành phải ở trong tương lai!");
             return;
         }
         String trangThai = cbTrangThai.getSelectedItem().toString();
@@ -583,6 +614,10 @@ public class frmChuyenDi extends javax.swing.JFrame {
     private void btnDeleteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnDeleteActionPerformed
         if (selectedId.isEmpty()) {
             JOptionPane.showMessageDialog(this, "Vui lòng chọn một chuyến đi trên bảng để xóa!");
+            return;
+        }
+        if (selectedTrangThai.equals("Đã khởi hành")) {
+            JOptionPane.showMessageDialog(this, "Chuyến đã khởi hành, không thể xóa để bảo toàn lịch sử!");
             return;
         }
 
@@ -634,6 +669,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
         txtTimKiem.setText("");
         cbLocLoaiPT.setSelectedIndex(0);
         selectedId = "";
+        selectedTrangThai = "";
         tbChuyenDi.clearSelection();
         loadData();
     }//GEN-LAST:event_btnCancelActionPerformed
@@ -655,7 +691,8 @@ public class frmChuyenDi extends javax.swing.JFrame {
         }
         txtGioDi.setText(model.getValueAt(row, 5).toString());
         txtGiaVe.setText(model.getValueAt(row, 6).toString());
-        cbTrangThai.setSelectedItem(model.getValueAt(row, 7).toString());
+        selectedTrangThai = model.getValueAt(row, 7).toString();
+        cbTrangThai.setSelectedItem(selectedTrangThai);
     }//GEN-LAST:event_tbChuyenDiMouseClicked
 
     public static void main(String args[]) {

@@ -52,6 +52,13 @@ public class frmDatVe extends javax.swing.JFrame {
                 return;
             }
 
+            // Tự động chuyển các chuyến đã qua ngày/giờ sang 'Đã khởi hành'
+            String sqlAuto = "UPDATE chuyen_di SET trang_thai = 'Đã khởi hành' "
+                    + "WHERE trang_thai IN ('Mở bán', 'Còn vé', 'Hết vé') "
+                    + "AND (ngay_di < CURDATE() OR (ngay_di = CURDATE() AND gio_di <= DATE_FORMAT(NOW(), '%H:%i')))";
+            PreparedStatement psAuto = con.prepareStatement(sqlAuto);
+            psAuto.executeUpdate();
+
             String loai = cbLoaiPT.getSelectedItem().toString();
             PreparedStatement ps;
             if (loai.equals("Tất cả")) {
@@ -60,6 +67,7 @@ public class frmDatVe extends javax.swing.JFrame {
                         + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
                         + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
                         + "WHERE cd.trang_thai IN ('Mở bán', 'Còn vé') "
+                        + "AND (cd.ngay_di > CURDATE() OR (cd.ngay_di = CURDATE() AND cd.gio_di > DATE_FORMAT(NOW(), '%H:%i'))) "
                         + "ORDER BY cd.ngay_di, cd.gio_di";
                 ps = con.prepareStatement(sql);
             } else {
@@ -68,6 +76,7 @@ public class frmDatVe extends javax.swing.JFrame {
                         + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
                         + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
                         + "WHERE cd.trang_thai IN ('Mở bán', 'Còn vé') AND pt.loai_pt = ? "
+                        + "AND (cd.ngay_di > CURDATE() OR (cd.ngay_di = CURDATE() AND cd.gio_di > DATE_FORMAT(NOW(), '%H:%i'))) "
                         + "ORDER BY cd.ngay_di, cd.gio_di";
                 ps = con.prepareStatement(sql);
                 ps.setString(1, loai);
