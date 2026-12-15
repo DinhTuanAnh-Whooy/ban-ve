@@ -6,6 +6,8 @@ import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import javax.swing.JOptionPane;
 
 public class frmChuyenDi extends javax.swing.JFrame {
@@ -13,6 +15,8 @@ public class frmChuyenDi extends javax.swing.JFrame {
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(frmChuyenDi.class.getName());
     private SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
     private javax.swing.table.DefaultTableModel model;
+    private ArrayList<String> dsMaTuyen = new ArrayList<>();
+    private ArrayList<String> dsMaPT = new ArrayList<>();
     String selectedId = "";
 
     public frmChuyenDi() {
@@ -20,7 +24,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
         getContentPane().setBackground(new java.awt.Color(241, 244, 247));
         pnlMenu.setBorder(javax.swing.BorderFactory.createMatteBorder(0, 0, 1, 0, new java.awt.Color(204, 211, 219)));
         model = new javax.swing.table.DefaultTableModel(
-                new Object[]{"Mã chuyến", "Mã tuyến", "Mã PT", "Ngày đi", "Giờ đi", "Giá vé", "Trạng thái"}, 0) {
+                new Object[]{"Mã chuyến", "Điểm đi", "Điểm đến", "Phương tiện", "Ngày đi", "Giờ đi", "Giá vé", "Trạng thái"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -28,28 +32,32 @@ public class frmChuyenDi extends javax.swing.JFrame {
         };
         tbChuyenDi.setModel(model);
         loadComboBoxes();
-        loadData("");
+        loadData();
     }
 
     private void loadComboBoxes() {
         cbMaTuyen.removeAllItems();
         cbMaPT.removeAllItems();
+        dsMaTuyen.clear();
+        dsMaPT.clear();
         try {
             Connection con = DBConnection.getConnection();
             if (con == null) {
                 return;
             }
 
-            PreparedStatement ps1 = con.prepareStatement("SELECT ma_tuyen FROM tuyen_duong ORDER BY ma_tuyen");
+            PreparedStatement ps1 = con.prepareStatement("SELECT ma_tuyen, diem_di, diem_den FROM tuyen_duong ORDER BY ma_tuyen");
             ResultSet rs1 = ps1.executeQuery();
             while (rs1.next()) {
-                cbMaTuyen.addItem(rs1.getString("ma_tuyen"));
+                dsMaTuyen.add(rs1.getString("ma_tuyen"));
+                cbMaTuyen.addItem(rs1.getString("diem_di") + " -> " + rs1.getString("diem_den"));
             }
 
-            PreparedStatement ps2 = con.prepareStatement("SELECT ma_pt FROM phuong_tien ORDER BY ma_pt");
+            PreparedStatement ps2 = con.prepareStatement("SELECT ma_pt, loai_pt, so_hieu FROM phuong_tien ORDER BY ma_pt");
             ResultSet rs2 = ps2.executeQuery();
             while (rs2.next()) {
-                cbMaPT.addItem(rs2.getString("ma_pt"));
+                dsMaPT.add(rs2.getString("ma_pt"));
+                cbMaPT.addItem(rs2.getString("loai_pt") + " - " + rs2.getString("so_hieu"));
             }
 
             con.close();
@@ -58,7 +66,28 @@ public class frmChuyenDi extends javax.swing.JFrame {
         }
     }
 
-    private void loadData(String keyword) {
+    private void doDuLieuLenBang(ResultSet rs) throws Exception {
+        while (rs.next()) {
+            Date ngayDi = rs.getDate("ngay_di");
+            String ngayStr = "";
+            if (ngayDi != null) {
+                ngayStr = sdf.format(ngayDi);
+            }
+            String phuongTien = rs.getString("loai_pt") + " - " + rs.getString("so_hieu");
+            model.addRow(new Object[]{
+                rs.getString("ma_chuyen"),
+                rs.getString("diem_di"),
+                rs.getString("diem_den"),
+                phuongTien,
+                ngayStr,
+                rs.getString("gio_di"),
+                rs.getInt("gia_ve"),
+                rs.getString("trang_thai")
+            });
+        }
+    }
+
+    private void loadData() {
         model.setRowCount(0);
         try {
             Connection con = DBConnection.getConnection();
@@ -66,49 +95,73 @@ public class frmChuyenDi extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
                 return;
             }
-
-            PreparedStatement ps;
-            if (keyword.isEmpty()) {
-                String sql = "SELECT ma_chuyen, ma_tuyen, ma_pt, ngay_di, gio_di, gia_ve, trang_thai FROM chuyen_di";
-                ps = con.prepareStatement(sql);
-            } else {
-                String sql = "SELECT cd.ma_chuyen, cd.ma_tuyen, cd.ma_pt, cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
-                        + "FROM chuyen_di cd "
-                        + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
-                        + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
-                        + "WHERE cd.ma_chuyen LIKE ? OR cd.ma_tuyen LIKE ? OR cd.ma_pt LIKE ? "
-                        + "OR td.diem_di LIKE ? OR td.diem_den LIKE ? OR pt.loai_pt LIKE ?";
-                ps = con.prepareStatement(sql);
-                String kw = "%" + keyword + "%";
-                ps.setString(1, kw);
-                ps.setString(2, kw);
-                ps.setString(3, kw);
-                ps.setString(4, kw);
-                ps.setString(5, kw);
-                ps.setString(6, kw);
-            }
-
+            String sql = "SELECT cd.ma_chuyen, td.diem_di, td.diem_den, pt.loai_pt, pt.so_hieu, "
+                    + "cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
+                    + "FROM chuyen_di cd "
+                    + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt";
+            PreparedStatement ps = con.prepareStatement(sql);
             ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                Date ngayDi = rs.getDate("ngay_di");
-                String ngayStr = "";
-                if (ngayDi != null) {
-                    ngayStr = sdf.format(ngayDi);
-                }
-                model.addRow(new Object[]{
-                    rs.getString("ma_chuyen"),
-                    rs.getString("ma_tuyen"),
-                    rs.getString("ma_pt"),
-                    ngayStr,
-                    rs.getString("gio_di"),
-                    rs.getInt("gia_ve"),
-                    rs.getString("trang_thai")
-                });
-            }
+            doDuLieuLenBang(rs);
             con.close();
         } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Lỗi tải chuyến đi: " + e.getMessage());
         }
+    }
+
+    private void timKiem() {
+        String keyword = txtTimKiem.getText().trim();
+        String loaiPT = cbLocLoaiPT.getSelectedItem().toString();
+
+        if (keyword.isEmpty() && loaiPT.equals("Tất cả")) {
+            loadData();
+            return;
+        }
+
+        model.setRowCount(0);
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
+            }
+
+            String sql = "SELECT cd.ma_chuyen, td.diem_di, td.diem_den, pt.loai_pt, pt.so_hieu, "
+                    + "cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
+                    + "FROM chuyen_di cd "
+                    + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
+                    + "WHERE 1=1";
+
+            if (!keyword.isEmpty()) {
+                sql += " AND (cd.ma_chuyen LIKE ? OR td.diem_di LIKE ? OR td.diem_den LIKE ? OR pt.so_hieu LIKE ?)";
+            }
+            if (!loaiPT.equals("Tất cả")) {
+                sql += " AND pt.loai_pt = ?";
+            }
+
+            PreparedStatement ps = con.prepareStatement(sql);
+            int idx = 1;
+            if (!keyword.isEmpty()) {
+                String kw = "%" + keyword + "%";
+                ps.setString(idx++, kw);
+                ps.setString(idx++, kw);
+                ps.setString(idx++, kw);
+                ps.setString(idx++, kw);
+            }
+            if (!loaiPT.equals("Tất cả")) {
+                ps.setString(idx, loaiPT);
+            }
+
+            ResultSet rs = ps.executeQuery();
+            doDuLieuLenBang(rs);
+            con.close();
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tìm kiếm chuyến đi: " + e.getMessage());
+        }
+    }
+
+    private boolean kiemTraGioDi(String gioDi) {
+        return gioDi.matches("^([01][0-9]|2[0-3]):[0-5][0-9]$");
     }
 
     @SuppressWarnings("unchecked")
@@ -138,6 +191,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
         cbTrangThai = new javax.swing.JComboBox<>();
         jLabel8 = new javax.swing.JLabel();
         txtTimKiem = new javax.swing.JTextField();
+        cbLocLoaiPT = new javax.swing.JComboBox<>();
         btnCreate = new javax.swing.JButton();
         btnUpdate = new javax.swing.JButton();
         btnDelete = new javax.swing.JButton();
@@ -195,9 +249,9 @@ public class frmChuyenDi extends javax.swing.JFrame {
 
         jLabel1.setText("Mã chuyến");
 
-        jLabel2.setText("Mã tuyến");
+        jLabel2.setText("Tuyến đường");
 
-        jLabel3.setText("Mã PT");
+        jLabel3.setText("Phương tiện");
 
         jLabel4.setText("Ngày đi");
 
@@ -213,6 +267,9 @@ public class frmChuyenDi extends javax.swing.JFrame {
         cbTrangThai.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Mở bán", "Hết vé", "Đã hủy" }));
 
         jLabel8.setText("Tìm kiếm");
+
+        cbLocLoaiPT.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Tất cả", "Máy bay", "Xe khách" }));
+        cbLocLoaiPT.addActionListener(this::cbLocLoaiPTActionPerformed);
 
         btnCreate.setBackground(new java.awt.Color(0, 100, 224));
         btnCreate.setFont(new java.awt.Font("Segoe UI", 1, 12)); // NOI18N
@@ -249,14 +306,14 @@ public class frmChuyenDi extends javax.swing.JFrame {
 
             },
             new String [] {
-                "Mã chuyến", "Mã tuyến", "Mã PT", "Ngày đi", "Giờ đi", "Giá vé", "Trạng thái"
+                "Mã chuyến", "Điểm đi", "Điểm đến", "Phương tiện", "Ngày đi", "Giờ đi", "Giá vé", "Trạng thái"
             }
         ) {
             Class[] types = new Class [] {
-                java.lang.String.class, java.lang.String.class, java.lang.String.class, java.lang.String.class, java.lang.String.class, java.lang.Integer.class, java.lang.String.class
+                java.lang.String.class, java.lang.String.class, java.lang.String.class, java.lang.String.class, java.lang.String.class, java.lang.String.class, java.lang.Integer.class, java.lang.String.class
             };
             boolean[] canEdit = new boolean [] {
-                false, false, false, false, false, false, false
+                false, false, false, false, false, false, false, false
             };
 
             public Class getColumnClass(int columnIndex) {
@@ -306,7 +363,10 @@ public class frmChuyenDi extends javax.swing.JFrame {
                             .addComponent(txtGioDi)
                             .addComponent(txtGiaVe)
                             .addComponent(cbTrangThai, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-                            .addComponent(txtTimKiem)))
+                            .addGroup(layout.createSequentialGroup()
+                                .addComponent(txtTimKiem)
+                                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                                .addComponent(cbLocLoaiPT, javax.swing.GroupLayout.PREFERRED_SIZE, 105, javax.swing.GroupLayout.PREFERRED_SIZE))))
                     .addGroup(layout.createSequentialGroup()
                         .addGap(110, 110, 110)
                         .addComponent(btnCreate, javax.swing.GroupLayout.PREFERRED_SIZE, 85, javax.swing.GroupLayout.PREFERRED_SIZE)
@@ -348,7 +408,8 @@ public class frmChuyenDi extends javax.swing.JFrame {
                     .addComponent(jLabel4)
                     .addComponent(spnNgayDi, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
                     .addComponent(jLabel8)
-                    .addComponent(txtTimKiem, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
+                    .addComponent(txtTimKiem, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(cbLocLoaiPT, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE))
                 .addGap(18, 18, 18)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnCreate)
@@ -401,6 +462,11 @@ public class frmChuyenDi extends javax.swing.JFrame {
             return;
         }
 
+        if (!kiemTraGioDi(gioDi)) {
+            JOptionPane.showMessageDialog(this, "Giờ đi không hợp lệ! Vui lòng nhập theo dạng HH:mm (vd: 08:30).");
+            return;
+        }
+
         int giaVe;
         try {
             giaVe = Integer.parseInt(giaVeText);
@@ -413,10 +479,14 @@ public class frmChuyenDi extends javax.swing.JFrame {
             return;
         }
 
-        String maTuyen = cbMaTuyen.getSelectedItem().toString();
-        String maPt = cbMaPT.getSelectedItem().toString();
+        String maTuyen = dsMaTuyen.get(cbMaTuyen.getSelectedIndex());
+        String maPt = dsMaPT.get(cbMaPT.getSelectedIndex());
         java.util.Date utilDate = (java.util.Date) spnNgayDi.getValue();
         Date sqlDate = new Date(utilDate.getTime());
+        if (sqlDate.toLocalDate().isBefore(LocalDate.now())) {
+            JOptionPane.showMessageDialog(this, "Ngày đi không được ở trong quá khứ!");
+            return;
+        }
         String trangThai = cbTrangThai.getSelectedItem().toString();
 
         try {
@@ -458,6 +528,11 @@ public class frmChuyenDi extends javax.swing.JFrame {
             return;
         }
 
+        if (!kiemTraGioDi(gioDi)) {
+            JOptionPane.showMessageDialog(this, "Giờ đi không hợp lệ! Vui lòng nhập theo dạng HH:mm (vd: 08:30).");
+            return;
+        }
+
         int giaVe;
         try {
             giaVe = Integer.parseInt(giaVeText);
@@ -470,10 +545,14 @@ public class frmChuyenDi extends javax.swing.JFrame {
             return;
         }
 
-        String maTuyen = cbMaTuyen.getSelectedItem().toString();
-        String maPt = cbMaPT.getSelectedItem().toString();
+        String maTuyen = dsMaTuyen.get(cbMaTuyen.getSelectedIndex());
+        String maPt = dsMaPT.get(cbMaPT.getSelectedIndex());
         java.util.Date utilDate = (java.util.Date) spnNgayDi.getValue();
         Date sqlDate = new Date(utilDate.getTime());
+        if (sqlDate.toLocalDate().isBefore(LocalDate.now())) {
+            JOptionPane.showMessageDialog(this, "Ngày đi không được ở trong quá khứ!");
+            return;
+        }
         String trangThai = cbTrangThai.getSelectedItem().toString();
 
         try {
@@ -532,8 +611,12 @@ public class frmChuyenDi extends javax.swing.JFrame {
     }//GEN-LAST:event_btnDeleteActionPerformed
 
     private void btnSearchActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSearchActionPerformed
-        loadData(txtTimKiem.getText().trim());
+        timKiem();
     }//GEN-LAST:event_btnSearchActionPerformed
+
+    private void cbLocLoaiPTActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_cbLocLoaiPTActionPerformed
+        timKiem();
+    }//GEN-LAST:event_cbLocLoaiPTActionPerformed
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
         txtMaChuyen.setText("");
@@ -549,9 +632,10 @@ public class frmChuyenDi extends javax.swing.JFrame {
         txtGiaVe.setText("");
         cbTrangThai.setSelectedIndex(0);
         txtTimKiem.setText("");
+        cbLocLoaiPT.setSelectedIndex(0);
         selectedId = "";
         tbChuyenDi.clearSelection();
-        loadData("");
+        loadData();
     }//GEN-LAST:event_btnCancelActionPerformed
 
     private void tbChuyenDiMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tbChuyenDiMouseClicked
@@ -562,15 +646,16 @@ public class frmChuyenDi extends javax.swing.JFrame {
         selectedId = model.getValueAt(row, 0).toString();
         txtMaChuyen.setText(selectedId);
         txtMaChuyen.setEditable(false);
-        cbMaTuyen.setSelectedItem(model.getValueAt(row, 1).toString());
-        cbMaPT.setSelectedItem(model.getValueAt(row, 2).toString());
+        String tuyen = model.getValueAt(row, 1).toString() + " -> " + model.getValueAt(row, 2).toString();
+        cbMaTuyen.setSelectedItem(tuyen);
+        cbMaPT.setSelectedItem(model.getValueAt(row, 3).toString());
         try {
-            spnNgayDi.setValue(sdf.parse(model.getValueAt(row, 3).toString()));
+            spnNgayDi.setValue(sdf.parse(model.getValueAt(row, 4).toString()));
         } catch (Exception e) {
         }
-        txtGioDi.setText(model.getValueAt(row, 4).toString());
-        txtGiaVe.setText(model.getValueAt(row, 5).toString());
-        cbTrangThai.setSelectedItem(model.getValueAt(row, 6).toString());
+        txtGioDi.setText(model.getValueAt(row, 5).toString());
+        txtGiaVe.setText(model.getValueAt(row, 6).toString());
+        cbTrangThai.setSelectedItem(model.getValueAt(row, 7).toString());
     }//GEN-LAST:event_tbChuyenDiMouseClicked
 
     public static void main(String args[]) {
@@ -599,6 +684,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
     private javax.swing.JButton btnMenuVeDaBan;
     private javax.swing.JButton btnSearch;
     private javax.swing.JButton btnUpdate;
+    private javax.swing.JComboBox<String> cbLocLoaiPT;
     private javax.swing.JComboBox<String> cbMaPT;
     private javax.swing.JComboBox<String> cbMaTuyen;
     private javax.swing.JComboBox<String> cbTrangThai;

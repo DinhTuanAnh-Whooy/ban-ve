@@ -111,6 +111,63 @@ public class frmDatVe extends javax.swing.JFrame {
         return ds;
     }
 
+    private ArrayList<String> taoDanhSachGheHopLe(int soGhe) {
+        ArrayList<String> ds = new ArrayList<>();
+        char[] cot = {'A', 'B', 'C', 'D'};
+        int hang = 1;
+        while (ds.size() < soGhe) {
+            for (int i = 0; i < cot.length && ds.size() < soGhe; i++) {
+                ds.add("" + cot[i] + hang);
+            }
+            hang++;
+        }
+        return ds;
+    }
+
+    private void hienThiGheDaDat(String maChuyen) {
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
+            }
+            int tongSoGhe = 0;
+            String sqlSoGhe = "SELECT pt.so_ghe FROM chuyen_di cd "
+                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt WHERE cd.ma_chuyen = ?";
+            PreparedStatement psSoGhe = con.prepareStatement(sqlSoGhe);
+            psSoGhe.setString(1, maChuyen);
+            ResultSet rsSoGhe = psSoGhe.executeQuery();
+            if (rsSoGhe.next()) {
+                tongSoGhe = rsSoGhe.getInt("so_ghe");
+            }
+
+            ArrayList<String> gheDaDat = new ArrayList<>();
+            String sqlDaDat = "SELECT ghe FROM ve WHERE ma_chuyen = ? AND trang_thai <> 'Đã hủy'";
+            PreparedStatement psDaDat = con.prepareStatement(sqlDaDat);
+            psDaDat.setString(1, maChuyen);
+            ResultSet rsDaDat = psDaDat.executeQuery();
+            while (rsDaDat.next()) {
+                ArrayList<String> ds = tachDanhSachGhe(rsDaDat.getString("ghe"));
+                for (int i = 0; i < ds.size(); i++) {
+                    if (!gheDaDat.contains(ds.get(i))) {
+                        gheDaDat.add(ds.get(i));
+                    }
+                }
+            }
+            con.close();
+
+            ArrayList<String> dsHopLe = taoDanhSachGheHopLe(tongSoGhe);
+            String phamVi = dsHopLe.isEmpty() ? "" : " (Ghế hợp lệ: A1.." + dsHopLe.get(dsHopLe.size() - 1) + ")";
+            int conTrong = tongSoGhe - gheDaDat.size();
+            if (conTrong < 0) {
+                conTrong = 0;
+            }
+            String daDatText = gheDaDat.isEmpty() ? "Chưa có" : String.join(", ", gheDaDat);
+            lblGheDaDat.setText("Ghế đã đặt: " + daDatText + "  |  Còn trống: " + conTrong + "/" + tongSoGhe + phamVi);
+        } catch (Exception e) {
+            lblGheDaDat.setText("Ghế đã đặt: không tải được");
+        }
+    }
+
     private void capNhatTongTien() {
         int soGheChon = tachDanhSachGhe(txtGhe.getText()).size();
         int tong = selectedGiaVe * soGheChon;
@@ -142,6 +199,7 @@ public class frmDatVe extends javax.swing.JFrame {
         cbLoaiPT = new javax.swing.JComboBox<>();
         btnDatVe = new javax.swing.JButton();
         btnCancel = new javax.swing.JButton();
+        lblGheDaDat = new javax.swing.JLabel();
         jScrollPane1 = new javax.swing.JScrollPane();
         tbChuyenDi = new javax.swing.JTable();
 
@@ -223,6 +281,10 @@ public class frmDatVe extends javax.swing.JFrame {
         btnCancel.setText("Hủy");
         btnCancel.addActionListener(this::btnCancelActionPerformed);
 
+        lblGheDaDat.setFont(new java.awt.Font("Segoe UI", 2, 12)); // NOI18N
+        lblGheDaDat.setForeground(new java.awt.Color(68, 85, 100));
+        lblGheDaDat.setText("Ghế đã đặt: (chọn một chuyến trên bảng để xem)");
+
         tbChuyenDi.setModel(new javax.swing.table.DefaultTableModel(
             new Object [][] {
 
@@ -261,6 +323,7 @@ public class frmDatVe extends javax.swing.JFrame {
             .addGroup(layout.createSequentialGroup()
                 .addGap(16, 16, 16)
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                    .addComponent(lblGheDaDat, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                     .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 720, Short.MAX_VALUE)
                     .addGroup(layout.createSequentialGroup()
                         .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
@@ -316,8 +379,10 @@ public class frmDatVe extends javax.swing.JFrame {
                 .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
                     .addComponent(btnDatVe)
                     .addComponent(btnCancel))
-                .addGap(18, 18, 18)
-                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 260, Short.MAX_VALUE)
+                .addGap(12, 12, 12)
+                .addComponent(lblGheDaDat)
+                .addPreferredGap(javax.swing.LayoutStyle.ComponentPlacement.RELATED)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 240, Short.MAX_VALUE)
                 .addGap(16, 16, 16))
         );
 
@@ -364,6 +429,10 @@ public class frmDatVe extends javax.swing.JFrame {
             JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ họ tên, số điện thoại và danh sách ghế!");
             return;
         }
+        if (!sdt.matches("^0\\d{9}$")) {
+            JOptionPane.showMessageDialog(this, "Số điện thoại không hợp lệ! Vui lòng nhập đúng 10 chữ số bắt đầu bằng 0.");
+            return;
+        }
 
         try {
             Connection con = DBConnection.getConnection();
@@ -397,9 +466,17 @@ public class frmDatVe extends javax.swing.JFrame {
                 }
             }
 
-            // 3. Kiểm tra trùng ghế và vượt quá sức chứa
+            // 3. Kiểm tra mã ghế hợp lệ theo so_ghe, trùng ghế và vượt quá sức chứa
+            ArrayList<String> dsHopLe = taoDanhSachGheHopLe(tongSoGhe);
+            String gheCuoi = dsHopLe.isEmpty() ? "" : dsHopLe.get(dsHopLe.size() - 1);
             for (int i = 0; i < gheMoi.size(); i++) {
                 String g = gheMoi.get(i);
+                if (!dsHopLe.contains(g)) {
+                    JOptionPane.showMessageDialog(this,
+                            "Ghế " + g + " không hợp lệ! Chuyến này chỉ có ghế từ A1 đến " + gheCuoi + " (" + tongSoGhe + " ghế).");
+                    con.close();
+                    return;
+                }
                 if (gheDaDat.contains(g)) {
                     JOptionPane.showMessageDialog(this, "Ghế " + g + " đã có người đặt trên chuyến này!");
                     con.close();
@@ -464,6 +541,7 @@ public class frmDatVe extends javax.swing.JFrame {
         txtSdt.setText("");
         txtGhe.setText("");
         lblTongTien.setText("0 đ");
+        lblGheDaDat.setText("Ghế đã đặt: (chọn một chuyến trên bảng để xem)");
         selectedMaChuyen = "";
         selectedGiaVe = 0;
         tbChuyenDi.clearSelection();
@@ -477,6 +555,7 @@ public class frmDatVe extends javax.swing.JFrame {
         selectedMaChuyen = model.getValueAt(row, 0).toString();
         selectedGiaVe = Integer.parseInt(model.getValueAt(row, 6).toString());
         txtMaChuyen.setText(selectedMaChuyen);
+        hienThiGheDaDat(selectedMaChuyen);
         capNhatTongTien();
     }//GEN-LAST:event_tbChuyenDiMouseClicked
 
@@ -511,6 +590,7 @@ public class frmDatVe extends javax.swing.JFrame {
     private javax.swing.JLabel jLabel5;
     private javax.swing.JLabel jLabel6;
     private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JLabel lblGheDaDat;
     private javax.swing.JLabel lblTongTien;
     private javax.swing.JPanel pnlMenu;
     private javax.swing.JTable tbChuyenDi;

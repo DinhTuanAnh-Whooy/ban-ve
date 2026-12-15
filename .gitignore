@@ -26,3 +26,5 @@ nbactions.xml
 Thumbs.db
 
 docs/
+
+*.txt
