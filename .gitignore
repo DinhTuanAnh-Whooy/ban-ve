@@ -24,3 +24,5 @@ nbactions.xml
 .vscode/
 .DS_Store
 Thumbs.db
+
+docs/

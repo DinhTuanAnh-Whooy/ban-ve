@@ -5,15 +5,13 @@ import java.sql.Connection;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import javax.swing.JOptionPane;
 
 public class frmChuyenDi extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(frmChuyenDi.class.getName());
-    private final SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
+    private SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
     private javax.swing.table.DefaultTableModel model;
     String selectedId = "";
 
@@ -36,67 +34,79 @@ public class frmChuyenDi extends javax.swing.JFrame {
     private void loadComboBoxes() {
         cbMaTuyen.removeAllItems();
         cbMaPT.removeAllItems();
-        Connection con = DBConnection.getConnection();
-        if (con == null) {
-            return;
-        }
-        try (con) {
-            try (PreparedStatement ps = con.prepareStatement("SELECT ma_tuyen FROM tuyen_duong ORDER BY ma_tuyen");
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    cbMaTuyen.addItem(rs.getString("ma_tuyen"));
-                }
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
             }
-            try (PreparedStatement ps = con.prepareStatement("SELECT ma_pt FROM phuong_tien ORDER BY ma_pt");
-                 ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    cbMaPT.addItem(rs.getString("ma_pt"));
-                }
+
+            PreparedStatement ps1 = con.prepareStatement("SELECT ma_tuyen FROM tuyen_duong ORDER BY ma_tuyen");
+            ResultSet rs1 = ps1.executeQuery();
+            while (rs1.next()) {
+                cbMaTuyen.addItem(rs1.getString("ma_tuyen"));
             }
-        } catch (SQLException e) {
+
+            PreparedStatement ps2 = con.prepareStatement("SELECT ma_pt FROM phuong_tien ORDER BY ma_pt");
+            ResultSet rs2 = ps2.executeQuery();
+            while (rs2.next()) {
+                cbMaPT.addItem(rs2.getString("ma_pt"));
+            }
+
+            con.close();
+        } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Lỗi tải danh sách tuyến/phương tiện: " + e.getMessage());
         }
     }
 
     private void loadData(String keyword) {
         model.setRowCount(0);
-        Connection con = DBConnection.getConnection();
-        if (con == null) {
-            JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
-            return;
-        }
-        boolean hasKeyword = keyword != null && !keyword.isEmpty();
-        String sql = hasKeyword
-                ? "SELECT cd.ma_chuyen, cd.ma_tuyen, cd.ma_pt, cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
-                + "FROM chuyen_di cd "
-                + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
-                + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
-                + "WHERE cd.ma_chuyen LIKE ? OR cd.ma_tuyen LIKE ? OR cd.ma_pt LIKE ? "
-                + "OR td.diem_di LIKE ? OR td.diem_den LIKE ? OR pt.loai_pt LIKE ?"
-                : "SELECT ma_chuyen, ma_tuyen, ma_pt, ngay_di, gio_di, gia_ve, trang_thai FROM chuyen_di";
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
+                return;
+            }
 
-        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
-            if (hasKeyword) {
+            PreparedStatement ps;
+            if (keyword.isEmpty()) {
+                String sql = "SELECT ma_chuyen, ma_tuyen, ma_pt, ngay_di, gio_di, gia_ve, trang_thai FROM chuyen_di";
+                ps = con.prepareStatement(sql);
+            } else {
+                String sql = "SELECT cd.ma_chuyen, cd.ma_tuyen, cd.ma_pt, cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
+                        + "FROM chuyen_di cd "
+                        + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                        + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
+                        + "WHERE cd.ma_chuyen LIKE ? OR cd.ma_tuyen LIKE ? OR cd.ma_pt LIKE ? "
+                        + "OR td.diem_di LIKE ? OR td.diem_den LIKE ? OR pt.loai_pt LIKE ?";
+                ps = con.prepareStatement(sql);
                 String kw = "%" + keyword + "%";
-                for (int i = 1; i <= 6; i++) {
-                    ps.setString(i, kw);
-                }
+                ps.setString(1, kw);
+                ps.setString(2, kw);
+                ps.setString(3, kw);
+                ps.setString(4, kw);
+                ps.setString(5, kw);
+                ps.setString(6, kw);
             }
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    Date ngayDi = rs.getDate("ngay_di");
-                    model.addRow(new Object[]{
-                        rs.getString("ma_chuyen"),
-                        rs.getString("ma_tuyen"),
-                        rs.getString("ma_pt"),
-                        ngayDi != null ? sdf.format(ngayDi) : "",
-                        rs.getString("gio_di"),
-                        rs.getInt("gia_ve"),
-                        rs.getString("trang_thai")
-                    });
+
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                Date ngayDi = rs.getDate("ngay_di");
+                String ngayStr = "";
+                if (ngayDi != null) {
+                    ngayStr = sdf.format(ngayDi);
                 }
+                model.addRow(new Object[]{
+                    rs.getString("ma_chuyen"),
+                    rs.getString("ma_tuyen"),
+                    rs.getString("ma_pt"),
+                    ngayStr,
+                    rs.getString("gio_di"),
+                    rs.getInt("gia_ve"),
+                    rs.getString("trang_thai")
+                });
             }
-        } catch (SQLException e) {
+            con.close();
+        } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Lỗi tải chuyến đi: " + e.getMessage());
         }
     }
@@ -398,7 +408,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(this, "Giá vé phải lớn hơn 0!");
                 return;
             }
-        } catch (NumberFormatException e) {
+        } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Giá vé phải là số nguyên!");
             return;
         }
@@ -409,13 +419,14 @@ public class frmChuyenDi extends javax.swing.JFrame {
         Date sqlDate = new Date(utilDate.getTime());
         String trangThai = cbTrangThai.getSelectedItem().toString();
 
-        Connection con = DBConnection.getConnection();
-        if (con == null) {
-            return;
-        }
-        String sql = "INSERT INTO chuyen_di(ma_chuyen, ma_tuyen, ma_pt, ngay_di, gio_di, gia_ve, trang_thai) "
-                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
-        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
+            }
+            String sql = "INSERT INTO chuyen_di(ma_chuyen, ma_tuyen, ma_pt, ngay_di, gio_di, gia_ve, trang_thai) "
+                    + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+            PreparedStatement ps = con.prepareStatement(sql);
             ps.setString(1, maChuyen);
             ps.setString(2, maTuyen);
             ps.setString(3, maPt);
@@ -424,9 +435,11 @@ public class frmChuyenDi extends javax.swing.JFrame {
             ps.setInt(6, giaVe);
             ps.setString(7, trangThai);
             ps.executeUpdate();
+            con.close();
+
             JOptionPane.showMessageDialog(this, "Thêm chuyến đi thành công!");
             btnCancelActionPerformed(null);
-        } catch (SQLException e) {
+        } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Lỗi thêm chuyến (có thể trùng mã chuyến): " + e.getMessage());
         }
     }//GEN-LAST:event_btnCreateActionPerformed
@@ -452,7 +465,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
                 JOptionPane.showMessageDialog(this, "Giá vé phải lớn hơn 0!");
                 return;
             }
-        } catch (NumberFormatException e) {
+        } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Giá vé phải là số nguyên!");
             return;
         }
@@ -463,13 +476,14 @@ public class frmChuyenDi extends javax.swing.JFrame {
         Date sqlDate = new Date(utilDate.getTime());
         String trangThai = cbTrangThai.getSelectedItem().toString();
 
-        Connection con = DBConnection.getConnection();
-        if (con == null) {
-            return;
-        }
-        String sql = "UPDATE chuyen_di SET ma_tuyen = ?, ma_pt = ?, ngay_di = ?, gio_di = ?, gia_ve = ?, trang_thai = ? "
-                + "WHERE ma_chuyen = ?";
-        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
+            }
+            String sql = "UPDATE chuyen_di SET ma_tuyen = ?, ma_pt = ?, ngay_di = ?, gio_di = ?, gia_ve = ?, trang_thai = ? "
+                    + "WHERE ma_chuyen = ?";
+            PreparedStatement ps = con.prepareStatement(sql);
             ps.setString(1, maTuyen);
             ps.setString(2, maPt);
             ps.setDate(3, sqlDate);
@@ -478,9 +492,11 @@ public class frmChuyenDi extends javax.swing.JFrame {
             ps.setString(6, trangThai);
             ps.setString(7, selectedId);
             ps.executeUpdate();
+            con.close();
+
             JOptionPane.showMessageDialog(this, "Cập nhật chuyến đi thành công!");
             btnCancelActionPerformed(null);
-        } catch (SQLException e) {
+        } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Lỗi cập nhật chuyến đi: " + e.getMessage());
         }
     }//GEN-LAST:event_btnUpdateActionPerformed
@@ -497,17 +513,20 @@ public class frmChuyenDi extends javax.swing.JFrame {
             return;
         }
 
-        Connection con = DBConnection.getConnection();
-        if (con == null) {
-            return;
-        }
-        String sql = "DELETE FROM chuyen_di WHERE ma_chuyen = ?";
-        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+        try {
+            Connection con = DBConnection.getConnection();
+            if (con == null) {
+                return;
+            }
+            String sql = "DELETE FROM chuyen_di WHERE ma_chuyen = ?";
+            PreparedStatement ps = con.prepareStatement(sql);
             ps.setString(1, selectedId);
             ps.executeUpdate();
+            con.close();
+
             JOptionPane.showMessageDialog(this, "Xóa chuyến đi thành công!");
             btnCancelActionPerformed(null);
-        } catch (SQLException e) {
+        } catch (Exception e) {
             JOptionPane.showMessageDialog(this, "Không thể xóa chuyến này (đã có vé được đặt)!");
         }
     }//GEN-LAST:event_btnDeleteActionPerformed
@@ -519,8 +538,12 @@ public class frmChuyenDi extends javax.swing.JFrame {
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
         txtMaChuyen.setText("");
         txtMaChuyen.setEditable(true);
-        if (cbMaTuyen.getItemCount() > 0) cbMaTuyen.setSelectedIndex(0);
-        if (cbMaPT.getItemCount() > 0) cbMaPT.setSelectedIndex(0);
+        if (cbMaTuyen.getItemCount() > 0) {
+            cbMaTuyen.setSelectedIndex(0);
+        }
+        if (cbMaPT.getItemCount() > 0) {
+            cbMaPT.setSelectedIndex(0);
+        }
         spnNgayDi.setValue(new java.util.Date());
         txtGioDi.setText("");
         txtGiaVe.setText("");
@@ -543,7 +566,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
         cbMaPT.setSelectedItem(model.getValueAt(row, 2).toString());
         try {
             spnNgayDi.setValue(sdf.parse(model.getValueAt(row, 3).toString()));
-        } catch (ParseException ignored) {
+        } catch (Exception e) {
         }
         txtGioDi.setText(model.getValueAt(row, 4).toString());
         txtGiaVe.setText(model.getValueAt(row, 5).toString());
