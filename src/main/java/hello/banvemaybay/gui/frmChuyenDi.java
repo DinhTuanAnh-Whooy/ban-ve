@@ -1,8 +1,19 @@
 package hello.banvemaybay.gui;
 
+import hello.banvemaybay.db.DBConnection;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.text.ParseException;
+import java.text.SimpleDateFormat;
+import javax.swing.JOptionPane;
+
 public class frmChuyenDi extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(frmChuyenDi.class.getName());
+    private final SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
     private javax.swing.table.DefaultTableModel model;
     String selectedId = "";
 
@@ -18,6 +29,76 @@ public class frmChuyenDi extends javax.swing.JFrame {
             }
         };
         tbChuyenDi.setModel(model);
+        loadComboBoxes();
+        loadData("");
+    }
+
+    private void loadComboBoxes() {
+        cbMaTuyen.removeAllItems();
+        cbMaPT.removeAllItems();
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        try (con) {
+            try (PreparedStatement ps = con.prepareStatement("SELECT ma_tuyen FROM tuyen_duong ORDER BY ma_tuyen");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    cbMaTuyen.addItem(rs.getString("ma_tuyen"));
+                }
+            }
+            try (PreparedStatement ps = con.prepareStatement("SELECT ma_pt FROM phuong_tien ORDER BY ma_pt");
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    cbMaPT.addItem(rs.getString("ma_pt"));
+                }
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tải danh sách tuyến/phương tiện: " + e.getMessage());
+        }
+    }
+
+    private void loadData(String keyword) {
+        model.setRowCount(0);
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
+            return;
+        }
+        boolean hasKeyword = keyword != null && !keyword.isEmpty();
+        String sql = hasKeyword
+                ? "SELECT cd.ma_chuyen, cd.ma_tuyen, cd.ma_pt, cd.ngay_di, cd.gio_di, cd.gia_ve, cd.trang_thai "
+                + "FROM chuyen_di cd "
+                + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
+                + "WHERE cd.ma_chuyen LIKE ? OR cd.ma_tuyen LIKE ? OR cd.ma_pt LIKE ? "
+                + "OR td.diem_di LIKE ? OR td.diem_den LIKE ? OR pt.loai_pt LIKE ?"
+                : "SELECT ma_chuyen, ma_tuyen, ma_pt, ngay_di, gio_di, gia_ve, trang_thai FROM chuyen_di";
+
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            if (hasKeyword) {
+                String kw = "%" + keyword + "%";
+                for (int i = 1; i <= 6; i++) {
+                    ps.setString(i, kw);
+                }
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Date ngayDi = rs.getDate("ngay_di");
+                    model.addRow(new Object[]{
+                        rs.getString("ma_chuyen"),
+                        rs.getString("ma_tuyen"),
+                        rs.getString("ma_pt"),
+                        ngayDi != null ? sdf.format(ngayDi) : "",
+                        rs.getString("gio_di"),
+                        rs.getInt("gia_ve"),
+                        rs.getString("trang_thai")
+                    });
+                }
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tải chuyến đi: " + e.getMessage());
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -119,7 +200,7 @@ public class frmChuyenDi extends javax.swing.JFrame {
 
         jLabel7.setText("Trạng thái");
 
-        cbTrangThai.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Còn vé", "Hết vé", "Đã hủy" }));
+        cbTrangThai.setModel(new javax.swing.DefaultComboBoxModel<>(new String[] { "Mở bán", "Hết vé", "Đã hủy" }));
 
         jLabel8.setText("Tìm kiếm");
 
@@ -300,35 +381,173 @@ public class frmChuyenDi extends javax.swing.JFrame {
     }//GEN-LAST:event_btnMenuThongKeActionPerformed
 
     private void btnCreateActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCreateActionPerformed
-        // TODO add your handling code here:
+        String maChuyen = txtMaChuyen.getText().trim();
+        String gioDi = txtGioDi.getText().trim();
+        String giaVeText = txtGiaVe.getText().trim();
+
+        if (maChuyen.isEmpty() || gioDi.isEmpty() || giaVeText.isEmpty()
+                || cbMaTuyen.getSelectedItem() == null || cbMaPT.getSelectedItem() == null) {
+            JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin chuyến đi!");
+            return;
+        }
+
+        int giaVe;
+        try {
+            giaVe = Integer.parseInt(giaVeText);
+            if (giaVe <= 0) {
+                JOptionPane.showMessageDialog(this, "Giá vé phải lớn hơn 0!");
+                return;
+            }
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Giá vé phải là số nguyên!");
+            return;
+        }
+
+        String maTuyen = cbMaTuyen.getSelectedItem().toString();
+        String maPt = cbMaPT.getSelectedItem().toString();
+        java.util.Date utilDate = (java.util.Date) spnNgayDi.getValue();
+        Date sqlDate = new Date(utilDate.getTime());
+        String trangThai = cbTrangThai.getSelectedItem().toString();
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "INSERT INTO chuyen_di(ma_chuyen, ma_tuyen, ma_pt, ngay_di, gio_di, gia_ve, trang_thai) "
+                + "VALUES (?, ?, ?, ?, ?, ?, ?)";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, maChuyen);
+            ps.setString(2, maTuyen);
+            ps.setString(3, maPt);
+            ps.setDate(4, sqlDate);
+            ps.setString(5, gioDi);
+            ps.setInt(6, giaVe);
+            ps.setString(7, trangThai);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Thêm chuyến đi thành công!");
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi thêm chuyến (có thể trùng mã chuyến): " + e.getMessage());
+        }
     }//GEN-LAST:event_btnCreateActionPerformed
 
     private void btnUpdateActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnUpdateActionPerformed
-        // TODO add your handling code here:
+        if (selectedId.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một chuyến đi trên bảng để sửa!");
+            return;
+        }
+
+        String gioDi = txtGioDi.getText().trim();
+        String giaVeText = txtGiaVe.getText().trim();
+        if (gioDi.isEmpty() || giaVeText.isEmpty()
+                || cbMaTuyen.getSelectedItem() == null || cbMaPT.getSelectedItem() == null) {
+            JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ thông tin!");
+            return;
+        }
+
+        int giaVe;
+        try {
+            giaVe = Integer.parseInt(giaVeText);
+            if (giaVe <= 0) {
+                JOptionPane.showMessageDialog(this, "Giá vé phải lớn hơn 0!");
+                return;
+            }
+        } catch (NumberFormatException e) {
+            JOptionPane.showMessageDialog(this, "Giá vé phải là số nguyên!");
+            return;
+        }
+
+        String maTuyen = cbMaTuyen.getSelectedItem().toString();
+        String maPt = cbMaPT.getSelectedItem().toString();
+        java.util.Date utilDate = (java.util.Date) spnNgayDi.getValue();
+        Date sqlDate = new Date(utilDate.getTime());
+        String trangThai = cbTrangThai.getSelectedItem().toString();
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "UPDATE chuyen_di SET ma_tuyen = ?, ma_pt = ?, ngay_di = ?, gio_di = ?, gia_ve = ?, trang_thai = ? "
+                + "WHERE ma_chuyen = ?";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, maTuyen);
+            ps.setString(2, maPt);
+            ps.setDate(3, sqlDate);
+            ps.setString(4, gioDi);
+            ps.setInt(5, giaVe);
+            ps.setString(6, trangThai);
+            ps.setString(7, selectedId);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Cập nhật chuyến đi thành công!");
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi cập nhật chuyến đi: " + e.getMessage());
+        }
     }//GEN-LAST:event_btnUpdateActionPerformed
 
     private void btnDeleteActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnDeleteActionPerformed
-        // TODO add your handling code here:
+        if (selectedId.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một chuyến đi trên bảng để xóa!");
+            return;
+        }
+
+        int confirm = JOptionPane.showConfirmDialog(
+                this, "Bạn có chắc muốn xóa chuyến " + selectedId + "?", "Xác nhận xóa", JOptionPane.YES_NO_OPTION);
+        if (confirm != JOptionPane.YES_OPTION) {
+            return;
+        }
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+        String sql = "DELETE FROM chuyen_di WHERE ma_chuyen = ?";
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, selectedId);
+            ps.executeUpdate();
+            JOptionPane.showMessageDialog(this, "Xóa chuyến đi thành công!");
+            btnCancelActionPerformed(null);
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Không thể xóa chuyến này (đã có vé được đặt)!");
+        }
     }//GEN-LAST:event_btnDeleteActionPerformed
 
     private void btnSearchActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnSearchActionPerformed
-        // TODO add your handling code here:
+        loadData(txtTimKiem.getText().trim());
     }//GEN-LAST:event_btnSearchActionPerformed
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
         txtMaChuyen.setText("");
+        txtMaChuyen.setEditable(true);
         if (cbMaTuyen.getItemCount() > 0) cbMaTuyen.setSelectedIndex(0);
         if (cbMaPT.getItemCount() > 0) cbMaPT.setSelectedIndex(0);
+        spnNgayDi.setValue(new java.util.Date());
         txtGioDi.setText("");
         txtGiaVe.setText("");
         cbTrangThai.setSelectedIndex(0);
         txtTimKiem.setText("");
         selectedId = "";
         tbChuyenDi.clearSelection();
+        loadData("");
     }//GEN-LAST:event_btnCancelActionPerformed
 
     private void tbChuyenDiMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tbChuyenDiMouseClicked
-        // TODO add your handling code here:
+        int row = tbChuyenDi.getSelectedRow();
+        if (row == -1) {
+            return;
+        }
+        selectedId = model.getValueAt(row, 0).toString();
+        txtMaChuyen.setText(selectedId);
+        txtMaChuyen.setEditable(false);
+        cbMaTuyen.setSelectedItem(model.getValueAt(row, 1).toString());
+        cbMaPT.setSelectedItem(model.getValueAt(row, 2).toString());
+        try {
+            spnNgayDi.setValue(sdf.parse(model.getValueAt(row, 3).toString()));
+        } catch (ParseException ignored) {
+        }
+        txtGioDi.setText(model.getValueAt(row, 4).toString());
+        txtGiaVe.setText(model.getValueAt(row, 5).toString());
+        cbTrangThai.setSelectedItem(model.getValueAt(row, 6).toString());
     }//GEN-LAST:event_tbChuyenDiMouseClicked
 
     public static void main(String args[]) {

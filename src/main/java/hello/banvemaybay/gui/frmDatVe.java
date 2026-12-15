@@ -1,15 +1,34 @@
 package hello.banvemaybay.gui;
 
+import hello.banvemaybay.db.DBConnection;
+import java.sql.Connection;
+import java.sql.Date;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.text.NumberFormat;
+import java.text.SimpleDateFormat;
+import java.util.LinkedHashSet;
+import java.util.Locale;
+import java.util.Set;
+import javax.swing.JOptionPane;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+
 public class frmDatVe extends javax.swing.JFrame {
 
     private static final java.util.logging.Logger logger = java.util.logging.Logger.getLogger(frmDatVe.class.getName());
+    private final SimpleDateFormat sdf = new SimpleDateFormat("dd/MM/yyyy");
+    private final NumberFormat nf = NumberFormat.getInstance(Locale.of("vi", "VN"));
     private javax.swing.table.DefaultTableModel model;
     String selectedMaChuyen = "";
+    int selectedGiaVe = 0;
 
     public frmDatVe() {
         initComponents();
         getContentPane().setBackground(new java.awt.Color(241, 244, 247));
         pnlMenu.setBorder(javax.swing.BorderFactory.createMatteBorder(0, 0, 1, 0, new java.awt.Color(204, 211, 219)));
+        txtMaChuyen.setEditable(false);
         model = new javax.swing.table.DefaultTableModel(
                 new Object[]{"Mã chuyến", "Loại", "Điểm đi", "Điểm đến", "Ngày đi", "Giờ đi", "Giá vé"}, 0) {
             @Override
@@ -18,6 +37,77 @@ public class frmDatVe extends javax.swing.JFrame {
             }
         };
         tbChuyenDi.setModel(model);
+
+        txtGhe.getDocument().addDocumentListener(new DocumentListener() {
+            @Override
+            public void insertUpdate(DocumentEvent e) { capNhatTongTien(); }
+            @Override
+            public void removeUpdate(DocumentEvent e) { capNhatTongTien(); }
+            @Override
+            public void changedUpdate(DocumentEvent e) { capNhatTongTien(); }
+        });
+
+        loadChuyenDi();
+    }
+
+    private void loadChuyenDi() {
+        model.setRowCount(0);
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
+            return;
+        }
+        String loai = cbLoaiPT.getSelectedItem() != null ? cbLoaiPT.getSelectedItem().toString() : "Tất cả";
+        boolean filterLoai = !"Tất cả".equals(loai);
+        String sql = "SELECT cd.ma_chuyen, pt.loai_pt, td.diem_di, td.diem_den, cd.ngay_di, cd.gio_di, cd.gia_ve "
+                + "FROM chuyen_di cd "
+                + "JOIN tuyen_duong td ON cd.ma_tuyen = td.ma_tuyen "
+                + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt "
+                + "WHERE cd.trang_thai IN ('Mở bán', 'Còn vé')"
+                + (filterLoai ? " AND pt.loai_pt = ?" : "")
+                + " ORDER BY cd.ngay_di, cd.gio_di";
+
+        try (con; PreparedStatement ps = con.prepareStatement(sql)) {
+            if (filterLoai) {
+                ps.setString(1, loai);
+            }
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    Date ngayDi = rs.getDate("ngay_di");
+                    model.addRow(new Object[]{
+                        rs.getString("ma_chuyen"),
+                        rs.getString("loai_pt"),
+                        rs.getString("diem_di"),
+                        rs.getString("diem_den"),
+                        ngayDi != null ? sdf.format(ngayDi) : "",
+                        rs.getString("gio_di"),
+                        rs.getInt("gia_ve")
+                    });
+                }
+            }
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi tải danh sách chuyến đi: " + e.getMessage());
+        }
+    }
+
+    private Set<String> parseGhe(String input) {
+        Set<String> set = new LinkedHashSet<>();
+        if (input == null || input.trim().isEmpty()) {
+            return set;
+        }
+        for (String part : input.split(",")) {
+            String g = part.trim().toUpperCase();
+            if (!g.isEmpty()) {
+                set.add(g);
+            }
+        }
+        return set;
+    }
+
+    private void capNhatTongTien() {
+        int soGheChon = parseGhe(txtGhe.getText()).size();
+        long tong = (long) selectedGiaVe * soGheChon;
+        lblTongTien.setText(nf.format(tong) + " đ");
     }
 
     @SuppressWarnings("unchecked")
@@ -254,11 +344,104 @@ public class frmDatVe extends javax.swing.JFrame {
     }//GEN-LAST:event_btnMenuThongKeActionPerformed
 
     private void btnDatVeActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnDatVeActionPerformed
-        // TODO add your handling code here:
+        if (selectedMaChuyen.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng chọn một chuyến đi trên bảng trước!");
+            return;
+        }
+
+        String hoTen = txtHoTen.getText().trim();
+        String sdt = txtSdt.getText().trim();
+        Set<String> gheMoi = parseGhe(txtGhe.getText());
+
+        if (hoTen.isEmpty() || sdt.isEmpty() || gheMoi.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "Vui lòng nhập đầy đủ họ tên, số điện thoại và danh sách ghế!");
+            return;
+        }
+
+        Connection con = DBConnection.getConnection();
+        if (con == null) {
+            return;
+        }
+
+        try (con) {
+            // 1. Lấy tổng số ghế của phương tiện thuộc chuyến này
+            int tongSoGhe = 0;
+            String sqlSoGhe = "SELECT pt.so_ghe FROM chuyen_di cd "
+                    + "JOIN phuong_tien pt ON cd.ma_pt = pt.ma_pt WHERE cd.ma_chuyen = ?";
+            try (PreparedStatement ps = con.prepareStatement(sqlSoGhe)) {
+                ps.setString(1, selectedMaChuyen);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        tongSoGhe = rs.getInt("so_ghe");
+                    }
+                }
+            }
+
+            // 2. Lấy các ghế đã đặt (bỏ qua vé đã hủy)
+            Set<String> gheDaDat = new LinkedHashSet<>();
+            String sqlDaDat = "SELECT ghe FROM ve WHERE ma_chuyen = ? AND trang_thai <> 'Đã hủy'";
+            try (PreparedStatement ps = con.prepareStatement(sqlDaDat)) {
+                ps.setString(1, selectedMaChuyen);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        gheDaDat.addAll(parseGhe(rs.getString("ghe")));
+                    }
+                }
+            }
+
+            // 3. Kiểm tra trùng ghế và vượt quá sức chứa
+            for (String g : gheMoi) {
+                if (gheDaDat.contains(g)) {
+                    JOptionPane.showMessageDialog(this, "Ghế " + g + " đã có người đặt trên chuyến này!");
+                    return;
+                }
+            }
+            if (gheDaDat.size() + gheMoi.size() > tongSoGhe) {
+                int conLai = Math.max(0, tongSoGhe - gheDaDat.size());
+                JOptionPane.showMessageDialog(this, "Không đủ chỗ trống! Chuyến này chỉ còn " + conLai + " ghế.");
+                return;
+            }
+
+            // 4. Lưu vé mới
+            String maVe = "VE" + (System.currentTimeMillis() % 1000000);
+            String dsGhe = String.join(", ", gheMoi);
+            int tongTien = selectedGiaVe * gheMoi.size();
+
+            String sqlInsert = "INSERT INTO ve(ma_ve, ma_chuyen, ho_ten, sdt, ghe, ngay_dat, tong_tien, trang_thai) "
+                    + "VALUES (?, ?, ?, ?, ?, CURDATE(), ?, 'Đã thanh toán')";
+            try (PreparedStatement ps = con.prepareStatement(sqlInsert)) {
+                ps.setString(1, maVe);
+                ps.setString(2, selectedMaChuyen);
+                ps.setString(3, hoTen);
+                ps.setString(4, sdt);
+                ps.setString(5, dsGhe);
+                ps.setInt(6, tongTien);
+                ps.executeUpdate();
+            }
+
+            // 5. Nếu đã kín chỗ thì tự động chuyển chuyến sang 'Hết vé'
+            if (gheDaDat.size() + gheMoi.size() >= tongSoGhe) {
+                try (PreparedStatement ps = con.prepareStatement(
+                        "UPDATE chuyen_di SET trang_thai = 'Hết vé' WHERE ma_chuyen = ?")) {
+                    ps.setString(1, selectedMaChuyen);
+                    ps.executeUpdate();
+                }
+            }
+
+            JOptionPane.showMessageDialog(this,
+                    "Đặt vé thành công!\nMã vé: " + maVe
+                    + "\nChuyến: " + selectedMaChuyen
+                    + "\nGhế: " + dsGhe
+                    + "\nTổng tiền: " + nf.format(tongTien) + " đ");
+            btnCancelActionPerformed(null);
+            loadChuyenDi();
+        } catch (SQLException e) {
+            JOptionPane.showMessageDialog(this, "Lỗi đặt vé: " + e.getMessage());
+        }
     }//GEN-LAST:event_btnDatVeActionPerformed
 
     private void cbLoaiPTActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_cbLoaiPTActionPerformed
-        // TODO add your handling code here:
+        loadChuyenDi();
     }//GEN-LAST:event_cbLoaiPTActionPerformed
 
     private void btnCancelActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_btnCancelActionPerformed
@@ -267,13 +450,20 @@ public class frmDatVe extends javax.swing.JFrame {
         txtSdt.setText("");
         txtGhe.setText("");
         lblTongTien.setText("0 đ");
-        cbLoaiPT.setSelectedIndex(0);
         selectedMaChuyen = "";
+        selectedGiaVe = 0;
         tbChuyenDi.clearSelection();
     }//GEN-LAST:event_btnCancelActionPerformed
 
     private void tbChuyenDiMouseClicked(java.awt.event.MouseEvent evt) {//GEN-FIRST:event_tbChuyenDiMouseClicked
-        // TODO add your handling code here:
+        int row = tbChuyenDi.getSelectedRow();
+        if (row == -1) {
+            return;
+        }
+        selectedMaChuyen = model.getValueAt(row, 0).toString();
+        selectedGiaVe = Integer.parseInt(model.getValueAt(row, 6).toString());
+        txtMaChuyen.setText(selectedMaChuyen);
+        capNhatTongTien();
     }//GEN-LAST:event_tbChuyenDiMouseClicked
 
     public static void main(String args[]) {
