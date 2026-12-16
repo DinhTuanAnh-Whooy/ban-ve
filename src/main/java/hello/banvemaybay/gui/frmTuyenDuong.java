@@ -19,7 +19,7 @@ public class frmTuyenDuong extends javax.swing.JFrame {
         getContentPane().setBackground(new java.awt.Color(241, 244, 247));
         pnlMenu.setBorder(javax.swing.BorderFactory.createMatteBorder(0, 0, 1, 0, new java.awt.Color(204, 211, 219)));
         model = new javax.swing.table.DefaultTableModel(
-                new Object[] { "Mã tuyến", "Điểm đi", "Điểm đến", "Khoảng cách" }, 0) {
+                new Object[]{"Mã tuyến", "Điểm đi", "Điểm đến", "Khoảng cách"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -29,23 +29,24 @@ public class frmTuyenDuong extends javax.swing.JFrame {
         loadData();
     }
 
-private void loadData() {
-    loadData("");
-}
-    private void loadData(String keyword) {
-    model.setRowCount(0);
-
-    Connection con = DBConnection.getConnection();
-
-    if (con == null) {
-        JOptionPane.showMessageDialog(
-            this,
-            "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP."
-        );
-        return;
+    private void loadData() {
+        loadData("");
     }
 
-    String sql = """
+    private void loadData(String keyword) {
+        model.setRowCount(0);
+
+        Connection con = DBConnection.getConnection();
+
+        if (con == null) {
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Không kết nối được CSDL! Hãy bật MySQL."
+            );
+            return;
+        }
+
+        String sql = """
         SELECT ma_tuyen, diem_di, diem_den, khoang_cach
         FROM tuyen_duong
         WHERE ma_tuyen LIKE ?
@@ -53,40 +54,40 @@ private void loadData() {
            OR diem_den LIKE ?
         """;
 
-    try (con;
-         PreparedStatement ps = con.prepareStatement(sql)) {
+        try (con;
+                PreparedStatement ps = con.prepareStatement(sql)) {
 
-        String search = "%" + keyword.trim() + "%";
+            String search = "%" + keyword.trim() + "%";
 
-        ps.setString(1, search);
-        ps.setString(2, search);
-        ps.setString(3, search);
+            ps.setString(1, search);
+            ps.setString(2, search);
+            ps.setString(3, search);
 
-        try (ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                model.addRow(new Object[]{
-                    rs.getString("ma_tuyen"),
-                    rs.getString("diem_di"),
-                    rs.getString("diem_den"),
-                    rs.getInt("khoang_cach")
-                });
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    model.addRow(new Object[]{
+                        rs.getString("ma_tuyen"),
+                        rs.getString("diem_di"),
+                        rs.getString("diem_den"),
+                        rs.getInt("khoang_cach")
+                    });
+                }
             }
-        }
 
-        if (model.getRowCount() == 0) {
+            if (model.getRowCount() == 0) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Không tìm thấy tuyến đường phù hợp!"
+                );
+            }
+
+        } catch (SQLException e) {
             JOptionPane.showMessageDialog(
-                this,
-                "Không tìm thấy tuyến đường phù hợp!"
+                    this,
+                    "Lỗi tải dữ liệu: " + e.getMessage()
             );
         }
-
-    } catch (SQLException e) {
-        JOptionPane.showMessageDialog(
-            this,
-            "Lỗi tải dữ liệu: " + e.getMessage()
-        );
     }
-}
 
     @SuppressWarnings("unchecked")
     // <editor-fold defaultstate="collapsed" desc="Generated
@@ -308,9 +309,9 @@ private void loadData() {
 
     private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
         // TODO add your handling code here:
-            String keyword = jTextField1.getText().trim();
+        String keyword = jTextField1.getText().trim();
 
-    loadData(keyword);
+        loadData(keyword);
     }//GEN-LAST:event_jButton1ActionPerformed
 
     private void btnMenuPhuongTienActionPerformed(java.awt.event.ActionEvent evt) {// GEN-FIRST:event_btnMenuPhuongTienActionPerformed
@@ -352,6 +353,12 @@ private void loadData() {
         int khoangCach;
         try {
             khoangCach = Integer.parseInt(kcText);
+
+            if (khoangCach < 0) {
+                JOptionPane.showMessageDialog(this, "Khoảng cách không được là số âm!");
+                return;
+            }
+
         } catch (NumberFormatException e) {
             JOptionPane.showMessageDialog(this, "Khoảng cách phải là số nguyên!");
             return;
