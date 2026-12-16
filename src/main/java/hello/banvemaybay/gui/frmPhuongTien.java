@@ -28,24 +28,56 @@ public class frmPhuongTien extends javax.swing.JFrame {
     }
 
     private void loadData() {
+        loadData("");
+    }
+
+    private void loadData(String keyword) {
         model.setRowCount(0);
+
         Connection con = DBConnection.getConnection();
+
         if (con == null) {
-            JOptionPane.showMessageDialog(this, "Không kết nối được CSDL! Hãy bật MySQL trong XAMPP.");
+            JOptionPane.showMessageDialog(this, "Không kết nối được CSDL!");
             return;
         }
-        String sql = "SELECT ma_pt, so_hieu, loai_pt, so_ghe FROM phuong_tien";
-        try (con; PreparedStatement ps = con.prepareStatement(sql); ResultSet rs = ps.executeQuery()) {
-            while (rs.next()) {
-                model.addRow(new Object[] {
-                    rs.getString("ma_pt"),
-                    rs.getString("so_hieu"),
-                    rs.getString("loai_pt"),
-                    rs.getInt("so_ghe")
-                });
+
+        String sql = """
+        SELECT ma_pt, so_hieu, loai_pt, so_ghe
+        FROM phuong_tien
+        WHERE ma_pt LIKE ? OR so_hieu LIKE ?
+        """;
+
+        try (con;
+                PreparedStatement ps = con.prepareStatement(sql)) {
+
+            String search = "%" + keyword.trim() + "%";
+
+            ps.setString(1, search);
+            ps.setString(2, search);
+
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    model.addRow(new Object[]{
+                        rs.getString("ma_pt"),
+                        rs.getString("so_hieu"),
+                        rs.getString("loai_pt"),
+                        rs.getInt("so_ghe")
+                    });
+                }
             }
+
+            if (model.getRowCount() == 0) {
+                JOptionPane.showMessageDialog(
+                        this,
+                        "Không tìm thấy phương tiện phù hợp!"
+                );
+            }
+
         } catch (SQLException e) {
-            JOptionPane.showMessageDialog(this, "Lỗi tải dữ liệu: " + e.getMessage());
+            JOptionPane.showMessageDialog(
+                    this,
+                    "Lỗi tải dữ liệu: " + e.getMessage()
+            );
         }
     }
 
@@ -74,6 +106,8 @@ public class frmPhuongTien extends javax.swing.JFrame {
         btnCancel = new javax.swing.JButton();
         jScrollPane1 = new javax.swing.JScrollPane();
         tbPhuongTien = new javax.swing.JTable();
+        jButton1 = new javax.swing.JButton();
+        jTextField1 = new javax.swing.JTextField();
 
         setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
         setTitle("Quản lý Phương tiện (Máy bay / Xe khách)");
@@ -186,16 +220,20 @@ public class frmPhuongTien extends javax.swing.JFrame {
         });
         jScrollPane1.setViewportView(tbPhuongTien);
 
+        jButton1.setBackground(new java.awt.Color(228, 233, 238));
+        jButton1.setText("Tìm Kiếm");
+        jButton1.addActionListener(this::jButton1ActionPerformed);
+
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);
         layout.setHorizontalGroup(
             layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
             .addComponent(pnlMenu, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
-            .addGroup(layout.createSequentialGroup()
+            .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, layout.createSequentialGroup()
                 .addGap(16, 16, 16)
-                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
-                    .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 720, Short.MAX_VALUE)
-                    .addGroup(layout.createSequentialGroup()
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.TRAILING)
+                    .addComponent(jScrollPane1, javax.swing.GroupLayout.Alignment.LEADING, javax.swing.GroupLayout.DEFAULT_SIZE, 720, Short.MAX_VALUE)
+                    .addGroup(javax.swing.GroupLayout.Alignment.LEADING, layout.createSequentialGroup()
                         .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING, false)
                             .addComponent(jLabel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                             .addComponent(jLabel2, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
@@ -207,7 +245,7 @@ public class frmPhuongTien extends javax.swing.JFrame {
                             .addComponent(txtSoHieu)
                             .addComponent(cbLoaiPT, 0, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
                             .addComponent(txtSoGhe)))
-                    .addGroup(layout.createSequentialGroup()
+                    .addGroup(javax.swing.GroupLayout.Alignment.LEADING, layout.createSequentialGroup()
                         .addGap(133, 133, 133)
                         .addComponent(btnCreate, javax.swing.GroupLayout.PREFERRED_SIZE, 85, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addGap(18, 18, 18)
@@ -216,7 +254,11 @@ public class frmPhuongTien extends javax.swing.JFrame {
                         .addComponent(btnDelete, javax.swing.GroupLayout.PREFERRED_SIZE, 85, javax.swing.GroupLayout.PREFERRED_SIZE)
                         .addGap(18, 18, 18)
                         .addComponent(btnCancel, javax.swing.GroupLayout.PREFERRED_SIZE, 85, javax.swing.GroupLayout.PREFERRED_SIZE)
-                        .addGap(0, 0, Short.MAX_VALUE)))
+                        .addGap(0, 0, Short.MAX_VALUE))
+                    .addGroup(layout.createSequentialGroup()
+                        .addComponent(jTextField1, javax.swing.GroupLayout.PREFERRED_SIZE, 607, javax.swing.GroupLayout.PREFERRED_SIZE)
+                        .addGap(18, 18, 18)
+                        .addComponent(jButton1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)))
                 .addGap(16, 16, 16))
         );
         layout.setVerticalGroup(
@@ -246,8 +288,12 @@ public class frmPhuongTien extends javax.swing.JFrame {
                     .addComponent(btnDelete)
                     .addComponent(btnCancel))
                 .addGap(18, 18, 18)
-                .addComponent(jScrollPane1, javax.swing.GroupLayout.DEFAULT_SIZE, 240, Short.MAX_VALUE)
-                .addGap(16, 16, 16))
+                .addGroup(layout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(jTextField1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addComponent(jButton1))
+                .addGap(18, 18, 18)
+                .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 199, javax.swing.GroupLayout.PREFERRED_SIZE)
+                .addContainerGap(16, Short.MAX_VALUE))
         );
 
         pack();
@@ -418,6 +464,13 @@ public class frmPhuongTien extends javax.swing.JFrame {
         txtSoGhe.setText(model.getValueAt(row, 3).toString());
     }//GEN-LAST:event_tbPhuongTienMouseClicked
 
+    private void jButton1ActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_jButton1ActionPerformed
+        // TODO add your handling code here:
+        String keyword = jTextField1.getText().trim();
+
+        loadData(keyword);
+    }//GEN-LAST:event_jButton1ActionPerformed
+
     public static void main(String args[]) {
         try {
             for (javax.swing.UIManager.LookAndFeelInfo info : javax.swing.UIManager.getInstalledLookAndFeels()) {
@@ -444,11 +497,13 @@ public class frmPhuongTien extends javax.swing.JFrame {
     private javax.swing.JButton btnMenuVeDaBan;
     private javax.swing.JButton btnUpdate;
     private javax.swing.JComboBox<String> cbLoaiPT;
+    private javax.swing.JButton jButton1;
     private javax.swing.JLabel jLabel1;
     private javax.swing.JLabel jLabel2;
     private javax.swing.JLabel jLabel3;
     private javax.swing.JLabel jLabel4;
     private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JTextField jTextField1;
     private javax.swing.JPanel pnlMenu;
     private javax.swing.JTable tbPhuongTien;
     private javax.swing.JTextField txtMaPT;
